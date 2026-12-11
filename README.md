@@ -128,6 +128,10 @@ When you're ready to set up your app in production, you can follow [our deployme
 
 When you reach the step for [setting up environment variables](https://shopify.dev/docs/apps/deployment/web#set-env-vars), you also need to set the variable `NODE_ENV=production`.
 
+## Dependency pins
+
+- **React Router is pinned to 7.18.7** (`react-router`, `@react-router/*`). Since 7.18.3, actions compare the browser's full `Origin` with the request URL, and `@react-router/serve` doesn't trust proxies, so behind a TLS-terminating proxy the scheme differs and sign-in form posts return `400 Bad Request`. The Shopify template avoids this by staying on 7.18.2 ([issue #279](https://github.com/Shopify/shopify-app-template-react-router/issues/279)), which keeps React Router's security advisories. Instead, `react-router.config.ts` allows the app's own host, taken from `SHOPIFY_APP_URL`, which `shopify app dev` sets to its tunnel. The allow-list matches that host under any scheme, which is how 7.18.2 treated every request. The host is fixed when the app is built, so a deployed build needs `SHOPIFY_APP_URL` at build time and a rebuild when the app URL changes, or every action returns 400.
+
 ## Gotchas / Troubleshooting
 
 ### Database tables don't exist
