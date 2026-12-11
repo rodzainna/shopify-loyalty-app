@@ -19,7 +19,17 @@
     "vite": "vite",
     "typecheck": "react-router typegen && tsc --noEmit",
     "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
-    "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude"
+    "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
+    "prepare": "husky || true"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx,cjs,mjs}": [
+      "oxlint --fix --no-error-on-unmatched-pattern",
+      "prettier --write"
+    ],
+    "*.{css,json,md,yml,yaml}": [
+      "prettier --write"
+    ]
   },
   "type": "module",
   "engines": {
@@ -41,6 +51,8 @@
     "react-router": "7.18.7"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@shopify/api-codegen-preset": "^1.2.0",
     "@shopify/polaris-types": "^2.0.0",
     "@types/node": "^26.6.11",
@@ -48,6 +60,8 @@
     "@types/react-dom": "^18.3.7",
     "@typescript/native": "npm:typescript@^7.0.2",
     "graphql-config": "^5.1.1",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
     "oxlint": "^1.97.0",
     "prettier": "^3.6.2",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
