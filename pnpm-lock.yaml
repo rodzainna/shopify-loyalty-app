@@ -16,10 +16,10 @@ importers:
         version: 6.19.3(@typescript/typescript6@6.0.2)(prisma@6.19.3(@typescript/typescript6@6.0.2))
       '@react-router/dev':
         specifier: 7.18.7
-        version: 7.18.7(@react-router/serve@7.18.7(@typescript/typescript6@6.0.2)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0))(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0)(vite@6.4.6(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1)
+        version: 7.18.7(@react-router/serve@7.18.7(@typescript/typescript6@6.0.2)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0))(@types/node@26.6.11)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1)
       '@react-router/fs-routes':
         specifier: 7.18.7
-        version: 7.18.7(@react-router/dev@7.18.7(@react-router/serve@7.18.7(@typescript/typescript6@6.0.2)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0))(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0)(vite@6.4.6(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1))(@typescript/typescript6@6.0.2)
+        version: 7.18.7(@react-router/dev@7.18.7(@react-router/serve@7.18.7(@typescript/typescript6@6.0.2)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0))(@types/node@26.6.11)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1))(@typescript/typescript6@6.0.2)
       '@react-router/node':
         specifier: 7.18.7
         version: 7.18.7(@typescript/typescript6@6.0.2)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
@@ -53,13 +53,13 @@ importers:
     devDependencies:
       '@shopify/api-codegen-preset':
         specifier: ^1.2.0
-        version: 1.2.2(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(supports-color@7.2.0)
+        version: 1.2.2(@types/node@26.6.11)(@typescript/typescript6@6.0.2)(supports-color@7.2.0)
       '@shopify/polaris-types':
         specifier: ^2.0.0
         version: 2.0.0
       '@types/node':
-        specifier: ^22.18.8
-        version: 22.20.7
+        specifier: ^26.6.11
+        version: 26.6.11
       '@types/react':
         specifier: ^18.3.25
         version: 18.3.32
@@ -71,7 +71,7 @@ importers:
         version: typescript@7.0.2
       graphql-config:
         specifier: ^5.1.1
-        version: 5.1.8(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(graphql@16.15.0)
+        version: 5.1.8(@types/node@26.6.11)(@typescript/typescript6@6.0.2)(graphql@16.15.0)
       oxlint:
         specifier: ^1.97.0
         version: 1.97.0
@@ -83,7 +83,7 @@ importers:
         version: '@typescript/typescript6@6.0.2'
       vite:
         specifier: ^6.3.6
-        version: 6.4.6(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1)
+        version: 6.4.6(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
 
 packages:
 
@@ -1279,8 +1279,8 @@ packages:
   '@types/js-yaml@4.0.9':
     resolution: {integrity: sha512-k4MGaQl5TGo/iipqb2UDG2UwjXziSWkh0uysQelTlJpX1qGlpUZYm8PnO4DxG1qBomtJUdYJ6qR6xdIah10JLg==}
 
-  '@types/node@22.20.7':
-    resolution: {integrity: sha512-F/Mcc4pD3YwXQCG50hb8BjB5RmrOere6hge7n2XHf0V8tpkZOVEjwYv9Ql7n0MpMn8Bv7+q12P9w6UHsBm0Sfw==}
+  '@types/node@26.6.11':
+    resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
 
   '@types/prop-types@15.7.15':
     resolution: {integrity: sha512-F6bEyamV9jKGAFBEmlQnesRPGOQqS2+Uwi0Em15xenOxHaf2hv6L8YCVn3rPdPJOiJfPiCnLIRyvwVaqMY3MIw==}
@@ -2772,8 +2772,8 @@ packages:
     resolution: {integrity: sha512-eXL4nmJT7oCpkZsHZUOJo8hcX3GbsiDOa0Qu9F646fi8dT3XuSVopVqAcEiVzSKKH7UoDti23wNX3qGFxcW5Qg==}
     engines: {node: '>=0.10.0'}
 
-  undici-types@6.21.0:
-    resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
+  undici-types@8.9.0:
+    resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
   unixify@1.0.0:
     resolution: {integrity: sha512-6bc58dPYhCMHHuwxldQxO3RRNZ4eCogZ/st++0+fcC1nr0jiGUtAdBJ2qzmLQWSxbtz42pWt4QQMiZ9HvZf5cg==}
@@ -3231,7 +3231,7 @@ snapshots:
       graphql: 16.15.0
       tslib: 2.6.3
 
-  '@graphql-codegen/cli@5.0.7(@parcel/watcher@2.6.0)(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(graphql@16.15.0)(supports-color@7.2.0)':
+  '@graphql-codegen/cli@5.0.7(@parcel/watcher@2.6.0)(@types/node@26.6.11)(@typescript/typescript6@6.0.2)(graphql@16.15.0)(supports-color@7.2.0)':
     dependencies:
       '@babel/generator': 7.29.17
       '@babel/template': 7.29.17
@@ -3242,12 +3242,12 @@ snapshots:
       '@graphql-tools/apollo-engine-loader': 8.0.40(graphql@16.15.0)
       '@graphql-tools/code-file-loader': 8.1.43(graphql@16.15.0)(supports-color@7.2.0)
       '@graphql-tools/git-loader': 8.0.46(graphql@16.15.0)(supports-color@7.2.0)
-      '@graphql-tools/github-loader': 8.0.22(@types/node@22.20.7)(graphql@16.15.0)(supports-color@7.2.0)
+      '@graphql-tools/github-loader': 8.0.22(@types/node@26.6.11)(graphql@16.15.0)(supports-color@7.2.0)
       '@graphql-tools/graphql-file-loader': 8.1.24(graphql@16.15.0)
       '@graphql-tools/json-file-loader': 8.0.38(graphql@16.15.0)
       '@graphql-tools/load': 8.1.21(graphql@16.15.0)
-      '@graphql-tools/prisma-loader': 8.0.17(@types/node@22.20.7)(graphql@16.15.0)(supports-color@7.2.0)
-      '@graphql-tools/url-loader': 8.0.33(@types/node@22.20.7)(graphql@16.15.0)
+      '@graphql-tools/prisma-loader': 8.0.17(@types/node@26.6.11)(graphql@16.15.0)(supports-color@7.2.0)
+      '@graphql-tools/url-loader': 8.0.33(@types/node@26.6.11)(graphql@16.15.0)
       '@graphql-tools/utils': 10.11.0(graphql@16.15.0)
       '@whatwg-node/fetch': 0.10.13
       chalk: 4.1.2
@@ -3255,8 +3255,8 @@ snapshots:
       debounce: 1.2.1
       detect-indent: 6.1.0
       graphql: 16.15.0
-      graphql-config: 5.1.8(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(graphql@16.15.0)
-      inquirer: 8.2.7(@types/node@22.20.7)
+      graphql-config: 5.1.8(@types/node@26.6.11)(@typescript/typescript6@6.0.2)(graphql@16.15.0)
+      inquirer: 8.2.7(@types/node@26.6.11)
       is-glob: 4.0.3
       jiti: 1.21.7
       json-to-pretty-yaml: 1.2.2
@@ -3541,7 +3541,7 @@ snapshots:
       - crossws
       - utf-8-validate
 
-  '@graphql-tools/executor-http@1.3.3(@types/node@22.20.7)(graphql@16.15.0)':
+  '@graphql-tools/executor-http@1.3.3(@types/node@26.6.11)(graphql@16.15.0)':
     dependencies:
       '@graphql-hive/signal': 1.0.0
       '@graphql-tools/executor-common': 0.0.4(graphql@16.15.0)
@@ -3551,12 +3551,12 @@ snapshots:
       '@whatwg-node/fetch': 0.10.13
       '@whatwg-node/promise-helpers': 1.3.2
       graphql: 16.15.0
-      meros: 1.3.2(@types/node@22.20.7)
+      meros: 1.3.2(@types/node@26.6.11)
       tslib: 2.9.1
     transitivePeerDependencies:
       - '@types/node'
 
-  '@graphql-tools/executor-http@3.6.2(@types/node@22.20.7)(graphql@16.15.0)':
+  '@graphql-tools/executor-http@3.6.2(@types/node@26.6.11)(graphql@16.15.0)':
     dependencies:
       '@graphql-hive/signal': 2.1.0
       '@graphql-tools/executor-common': 1.1.1(graphql@16.15.0)
@@ -3566,7 +3566,7 @@ snapshots:
       '@whatwg-node/fetch': 0.10.13
       '@whatwg-node/promise-helpers': 1.3.2
       graphql: 16.15.0
-      meros: 1.3.2(@types/node@22.20.7)
+      meros: 1.3.2(@types/node@26.6.11)
       tslib: 2.9.1
     transitivePeerDependencies:
       - '@types/node'
@@ -3615,9 +3615,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@graphql-tools/github-loader@8.0.22(@types/node@22.20.7)(graphql@16.15.0)(supports-color@7.2.0)':
+  '@graphql-tools/github-loader@8.0.22(@types/node@26.6.11)(graphql@16.15.0)(supports-color@7.2.0)':
     dependencies:
-      '@graphql-tools/executor-http': 1.3.3(@types/node@22.20.7)(graphql@16.15.0)
+      '@graphql-tools/executor-http': 1.3.3(@types/node@26.6.11)(graphql@16.15.0)
       '@graphql-tools/graphql-tag-pluck': 8.3.41(graphql@16.15.0)(supports-color@7.2.0)
       '@graphql-tools/utils': 10.11.0(graphql@16.15.0)
       '@whatwg-node/fetch': 0.10.13
@@ -3684,9 +3684,9 @@ snapshots:
       graphql: 16.15.0
       tslib: 2.6.3
 
-  '@graphql-tools/prisma-loader@8.0.17(@types/node@22.20.7)(graphql@16.15.0)(supports-color@7.2.0)':
+  '@graphql-tools/prisma-loader@8.0.17(@types/node@26.6.11)(graphql@16.15.0)(supports-color@7.2.0)':
     dependencies:
-      '@graphql-tools/url-loader': 8.0.33(@types/node@22.20.7)(graphql@16.15.0)
+      '@graphql-tools/url-loader': 8.0.33(@types/node@26.6.11)(graphql@16.15.0)
       '@graphql-tools/utils': 10.11.0(graphql@16.15.0)
       '@types/js-yaml': 4.0.9
       '@whatwg-node/fetch': 0.10.13
@@ -3726,10 +3726,10 @@ snapshots:
       graphql: 16.15.0
       tslib: 2.9.1
 
-  '@graphql-tools/url-loader@8.0.33(@types/node@22.20.7)(graphql@16.15.0)':
+  '@graphql-tools/url-loader@8.0.33(@types/node@26.6.11)(graphql@16.15.0)':
     dependencies:
       '@graphql-tools/executor-graphql-ws': 2.0.7(graphql@16.15.0)
-      '@graphql-tools/executor-http': 1.3.3(@types/node@22.20.7)(graphql@16.15.0)
+      '@graphql-tools/executor-http': 1.3.3(@types/node@26.6.11)(graphql@16.15.0)
       '@graphql-tools/executor-legacy-ws': 1.1.39(graphql@16.15.0)
       '@graphql-tools/utils': 10.11.0(graphql@16.15.0)
       '@graphql-tools/wrap': 10.1.4(graphql@16.15.0)
@@ -3748,10 +3748,10 @@ snapshots:
       - crossws
       - utf-8-validate
 
-  '@graphql-tools/url-loader@9.1.14(@types/node@22.20.7)(graphql@16.15.0)':
+  '@graphql-tools/url-loader@9.1.14(@types/node@26.6.11)(graphql@16.15.0)':
     dependencies:
       '@graphql-tools/executor-graphql-ws': 3.2.2(graphql@16.15.0)
-      '@graphql-tools/executor-http': 3.6.2(@types/node@22.20.7)(graphql@16.15.0)
+      '@graphql-tools/executor-http': 3.6.2(@types/node@26.6.11)(graphql@16.15.0)
       '@graphql-tools/executor-legacy-ws': 1.1.39(graphql@16.15.0)
       '@graphql-tools/utils': 12.1.0(graphql@16.15.0)
       '@graphql-tools/wrap': 11.2.8(graphql@16.15.0)
@@ -3816,12 +3816,12 @@ snapshots:
     dependencies:
       graphql: 16.15.0
 
-  '@inquirer/external-editor@1.0.3(@types/node@22.20.7)':
+  '@inquirer/external-editor@1.0.3(@types/node@26.6.11)':
     dependencies:
       chardet: 2.2.0
       iconv-lite: 0.7.3
     optionalDependencies:
-      '@types/node': 22.20.7
+      '@types/node': 26.6.11
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -4004,7 +4004,7 @@ snapshots:
     dependencies:
       '@prisma/debug': 6.19.3
 
-  '@react-router/dev@7.18.7(@react-router/serve@7.18.7(@typescript/typescript6@6.0.2)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0))(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0)(vite@6.4.6(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1)':
+  '@react-router/dev@7.18.7(@react-router/serve@7.18.7(@typescript/typescript6@6.0.2)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0))(@types/node@26.6.11)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1)':
     dependencies:
       '@babel/core': 7.29.17(supports-color@7.2.0)
       '@babel/generator': 7.29.17
@@ -4034,8 +4034,8 @@ snapshots:
       semver: 7.8.6
       tinyglobby: 0.2.17
       valibot: 1.6.0(@typescript/typescript6@6.0.2)
-      vite: 6.4.6(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1)
-      vite-node: 3.2.4(@types/node@22.20.7)(jiti@2.7.0)(supports-color@7.2.0)(yaml@2.9.1)
+      vite: 6.4.6(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
+      vite-node: 3.2.4(@types/node@26.6.11)(jiti@2.7.0)(supports-color@7.2.0)(yaml@2.9.1)
     optionalDependencies:
       '@react-router/serve': 7.18.7(@typescript/typescript6@6.0.2)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0)
       typescript: '@typescript/typescript6@6.0.2'
@@ -4062,9 +4062,9 @@ snapshots:
     optionalDependencies:
       typescript: '@typescript/typescript6@6.0.2'
 
-  '@react-router/fs-routes@7.18.7(@react-router/dev@7.18.7(@react-router/serve@7.18.7(@typescript/typescript6@6.0.2)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0))(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0)(vite@6.4.6(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1))(@typescript/typescript6@6.0.2)':
+  '@react-router/fs-routes@7.18.7(@react-router/dev@7.18.7(@react-router/serve@7.18.7(@typescript/typescript6@6.0.2)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0))(@types/node@26.6.11)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1))(@typescript/typescript6@6.0.2)':
     dependencies:
-      '@react-router/dev': 7.18.7(@react-router/serve@7.18.7(@typescript/typescript6@6.0.2)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0))(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0)(vite@6.4.6(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1)
+      '@react-router/dev': 7.18.7(@react-router/serve@7.18.7(@typescript/typescript6@6.0.2)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0))(@types/node@26.6.11)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(react-router@7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@7.2.0)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1)
       minimatch: 9.0.9
     optionalDependencies:
       typescript: '@typescript/typescript6@6.0.2'
@@ -4177,9 +4177,9 @@ snapshots:
     dependencies:
       '@shopify/graphql-client': 2.0.1
 
-  '@shopify/api-codegen-preset@1.2.2(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(supports-color@7.2.0)':
+  '@shopify/api-codegen-preset@1.2.2(@types/node@26.6.11)(@typescript/typescript6@6.0.2)(supports-color@7.2.0)':
     dependencies:
-      '@graphql-codegen/cli': 5.0.7(@parcel/watcher@2.6.0)(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(graphql@16.15.0)(supports-color@7.2.0)
+      '@graphql-codegen/cli': 5.0.7(@parcel/watcher@2.6.0)(@types/node@26.6.11)(@typescript/typescript6@6.0.2)(graphql@16.15.0)(supports-color@7.2.0)
       '@graphql-codegen/introspection': 4.0.3(graphql@16.15.0)
       '@graphql-codegen/typescript': 5.0.10(graphql@16.15.0)
       '@parcel/watcher': 2.6.0
@@ -4266,9 +4266,9 @@ snapshots:
 
   '@types/js-yaml@4.0.9': {}
 
-  '@types/node@22.20.7':
+  '@types/node@26.6.11':
     dependencies:
-      undici-types: 6.21.0
+      undici-types: 8.9.0
 
   '@types/prop-types@15.7.15': {}
 
@@ -4283,7 +4283,7 @@ snapshots:
 
   '@types/ws@8.18.2':
     dependencies:
-      '@types/node': 22.20.7
+      '@types/node': 26.6.11
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
@@ -4957,13 +4957,13 @@ snapshots:
 
   gopd@1.2.0: {}
 
-  graphql-config@5.1.8(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(graphql@16.15.0):
+  graphql-config@5.1.8(@types/node@26.6.11)(@typescript/typescript6@6.0.2)(graphql@16.15.0):
     dependencies:
       '@graphql-tools/graphql-file-loader': 8.1.24(graphql@16.15.0)
       '@graphql-tools/json-file-loader': 8.0.38(graphql@16.15.0)
       '@graphql-tools/load': 8.1.21(graphql@16.15.0)
       '@graphql-tools/merge': 9.2.8(graphql@16.15.0)
-      '@graphql-tools/url-loader': 9.1.14(@types/node@22.20.7)(graphql@16.15.0)
+      '@graphql-tools/url-loader': 9.1.14(@types/node@26.6.11)(graphql@16.15.0)
       '@graphql-tools/utils': 12.1.0(graphql@16.15.0)
       cosmiconfig: 8.3.6(@typescript/typescript6@6.0.2)
       graphql: 16.15.0
@@ -5060,9 +5060,9 @@ snapshots:
 
   inherits@2.0.4: {}
 
-  inquirer@8.2.7(@types/node@22.20.7):
+  inquirer@8.2.7(@types/node@26.6.11):
     dependencies:
-      '@inquirer/external-editor': 1.0.3(@types/node@22.20.7)
+      '@inquirer/external-editor': 1.0.3(@types/node@26.6.11)
       ansi-escapes: 4.3.2
       chalk: 4.1.2
       cli-cursor: 3.1.0
@@ -5215,9 +5215,9 @@ snapshots:
 
   merge2@1.4.1: {}
 
-  meros@1.3.2(@types/node@22.20.7):
+  meros@1.3.2(@types/node@26.6.11):
     optionalDependencies:
-      '@types/node': 22.20.7
+      '@types/node': 26.6.11
 
   methods@1.1.2: {}
 
@@ -5776,7 +5776,7 @@ snapshots:
 
   unc-path-regex@0.1.2: {}
 
-  undici-types@6.21.0: {}
+  undici-types@8.9.0: {}
 
   unixify@1.0.0:
     dependencies:
@@ -5810,13 +5810,13 @@ snapshots:
 
   vary@1.1.2: {}
 
-  vite-node@3.2.4(@types/node@22.20.7)(jiti@2.7.0)(supports-color@7.2.0)(yaml@2.9.1):
+  vite-node@3.2.4(@types/node@26.6.11)(jiti@2.7.0)(supports-color@7.2.0)(yaml@2.9.1):
     dependencies:
       cac: 6.7.14
       debug: 4.4.3(supports-color@7.2.0)
       es-module-lexer: 1.7.0
       pathe: 2.0.3
-      vite: 6.4.6(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1)
+      vite: 6.4.6(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@types/node'
       - jiti
@@ -5831,7 +5831,7 @@ snapshots:
       - tsx
       - yaml
 
-  vite@6.4.6(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1):
+  vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1):
     dependencies:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.7)
@@ -5840,7 +5840,7 @@ snapshots:
       rollup: 4.70.2
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 22.20.7
+      '@types/node': 26.6.11
       fsevents: 2.3.3
       jiti: 2.7.0
       yaml: 2.9.1
