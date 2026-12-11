@@ -131,6 +131,8 @@ When you reach the step for [setting up environment variables](https://shopify.d
 ## Dependency pins
 
 - **React Router is pinned to 7.18.7** (`react-router`, `@react-router/*`). Since 7.18.3, actions compare the browser's full `Origin` with the request URL, and `@react-router/serve` doesn't trust proxies, so behind a TLS-terminating proxy the scheme differs and sign-in form posts return `400 Bad Request`. The Shopify template avoids this by staying on 7.18.2 ([issue #279](https://github.com/Shopify/shopify-app-template-react-router/issues/279)), which keeps React Router's security advisories. Instead, `react-router.config.ts` allows the app's own host, taken from `SHOPIFY_APP_URL`, which `shopify app dev` sets to its tunnel. The allow-list matches that host under any scheme, which is how 7.18.2 treated every request. The host is fixed when the app is built, so a deployed build needs `SHOPIFY_APP_URL` at build time and a rebuild when the app URL changes, or every action returns 400.
+- **TypeScript 7 runs beside TypeScript 6.** `tsc` is 7 (`@typescript/native`). The `typescript` package is Microsoft's TypeScript 6 compatibility package, because 7.0 ships no JavaScript API and React Router 7 accepts only TypeScript 5 or 6.
+- **Linting is Oxlint.** ESLint 8 is end of life and typescript-eslint can't parse TypeScript 7. Import paths are checked by the compiler, not the linter. A few ESLint rules have no Oxlint equivalent, such as `react/no-deprecated`; `react/prop-types` isn't needed because TypeScript checks props, and Prettier covers the formatting rules.
 
 ## Gotchas / Troubleshooting
 
