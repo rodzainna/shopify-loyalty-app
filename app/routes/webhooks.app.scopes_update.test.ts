@@ -8,7 +8,7 @@ vi.mock("../shopify.server", () => ({
 }));
 
 vi.mock("../db.server", () => ({
-  default: { session: { update: vi.fn() } },
+  default: { session: { updateMany: vi.fn() } },
 }));
 
 function delivery(session?: { id: string }) {
@@ -36,20 +36,31 @@ describe("app/scopes_update webhook", () => {
     vi.resetAllMocks();
   });
 
-  it("saves the new scopes on the session", async () => {
+  const savesScopes = {
+    where: { shop: "scopes-test.myshopify.com", isOnline: false },
+    data: { scope: "read_products,write_products" },
+  };
+
+  it("saves the new scopes on the shop's offline session", async () => {
     delivery({ id: "offline_scopes-test" });
 
     expect((await scopesUpdate()).status).toBe(200);
-    expect(db.session.update).toHaveBeenCalledExactlyOnceWith({
-      where: { id: "offline_scopes-test" },
-      data: { scope: "read_products,write_products" },
-    });
+    expect(db.session.updateMany).toHaveBeenCalledExactlyOnceWith(savesScopes);
   });
 
-  it("updates nothing when the shop has no session", async () => {
+  it("saves them even when authentication returns no session", async () => {
     delivery(undefined);
 
     expect((await scopesUpdate()).status).toBe(200);
-    expect(db.session.update).not.toHaveBeenCalled();
+    expect(db.session.updateMany).toHaveBeenCalledExactlyOnceWith(savesScopes);
+  });
+
+  it("touches nothing when authentication fails", async () => {
+    vi.mocked(authenticate.webhook).mockRejectedValue(
+      new Response(null, { status: 401 }),
+    );
+
+    await expect(scopesUpdate()).rejects.toHaveProperty("status", 401);
+    expect(db.session.updateMany).not.toHaveBeenCalled();
   });
 });
