@@ -46,10 +46,14 @@ describe("app/uninstalled webhook", () => {
     });
   });
 
-  it("answers 200 when authentication finds no session", async () => {
+  // The library returns no session when it cannot refresh an expired token, though rows remain
+  it("deletes them even when authentication returns no session", async () => {
     delivery(undefined);
 
     expect((await uninstall()).status).toBe(200);
+    expect(db.session.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { shop },
+    });
   });
 
   it("touches nothing when authentication fails", async () => {
