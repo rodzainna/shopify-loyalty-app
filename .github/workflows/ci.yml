@@ -32,6 +32,8 @@ jobs:
           cache: true
           require-lockfile: true
 
+      # Install only warns about unmet peers; this fails on them
+      - run: pnpm peers check
       - run: pnpm prisma generate
       - run: pnpm run lint
       - run: pnpm run format:check
