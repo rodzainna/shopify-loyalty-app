@@ -1,0 +1,77 @@
+version: 2
+
+updates:
+  # Minor and patch updates come in one weekly pull request, with React Router's in their own.
+  # Majors get their own, shared by packages that must move together. A new version waits a week.
+  # Security updates do not.
+  # TypeScript is not covered: both of its packages are npm aliases, which Dependabot skips, so
+  # bump them by hand.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      # Pinned to one exact version together, so they must always move together. A security update
+      # can still bump one alone; the peer check in CI fails until the rest follow.
+      react-router:
+        patterns: [react-router, "@react-router/*"]
+        update-types: [minor, patch]
+      react:
+        patterns: [react, react-dom, "@types/react", "@types/react-dom"]
+        update-types: [major]
+      shopify:
+        patterns: ["@shopify/*"]
+        update-types: [major]
+      vite:
+        patterns: [vite, "@vitejs/*"]
+        update-types: [major]
+      commitlint:
+        patterns: ["@commitlint/*"]
+        update-types: [major]
+      dependencies:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # @shopify/shopify-app-react-router only supports React Router 7 (it peers
+      # react-router ^7.6.2), so a major would break the install. Lift this rule once Shopify
+      # supports React Router 8 (Shopify/shopify-app-js#3319).
+      # A version range also applies to security updates, so this skips a security fix that ships
+      # only in a new major. React Router 7 still gets its own patches.
+      - dependency-name: react-router
+        versions: [">=8"]
+      - dependency-name: "@react-router/*"
+        versions: [">=8"]
+      # @shopify/shopify-app-session-storage-prisma (peers prisma ^6.19.0 and @prisma/client
+      # ^6.19.0) does not support Prisma 7, so a major would break the install. Lift this rule
+      # once Shopify publishes a session storage release that supports Prisma 7.
+      # It skips security fixes that ship only in a new major too. Prisma 6 still gets patches.
+      - dependency-name: prisma
+        versions: [">=7"]
+      - dependency-name: "@prisma/client"
+        versions: [">=7"]
+      # The types follow the oldest Node the app supports (engines: >=26), not the newest.
+      # This also blocks the matching major: remove it when moving that floor.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      # Not include: scope, which would title dev dependency updates chore(deps-dev)
+      prefix: "chore(deps)"
+
+  # Workflow actions are pinned to commit SHAs, so this is what keeps them current.
+  # The pnpm version in ci.yml is an action input, which this does not update.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+      include: scope
