@@ -17,6 +17,8 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      SHOPIFY_CLI_NO_ANALYTICS: "1"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,4 +41,8 @@ jobs:
       - run: pnpm run format:check
       - run: pnpm run typecheck
       - run: pnpm run test
+      # Function typegen and tests need the Shopify CLI, but no login. Bump this version by hand.
+      - run: pnpm add -g @shopify/cli@5.2.4
+      - run: pnpm --fail-if-no-match --filter "./extensions/*" run typecheck
+      - run: pnpm --fail-if-no-match --filter "./extensions/*" run test
       - run: pnpm run build
