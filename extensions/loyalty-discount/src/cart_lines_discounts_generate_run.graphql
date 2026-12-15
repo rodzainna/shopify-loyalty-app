@@ -1,0 +1,10 @@
+query CartInput {
+  cart {
+    lines {
+      id
+    }
+  }
+  discount {
+    discountClasses
+  }
+}
