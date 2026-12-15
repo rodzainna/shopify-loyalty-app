@@ -1,5 +1,6 @@
 .index {
   align-items: center;
+  box-sizing: border-box;
   display: flex;
   justify-content: center;
   height: 100%;
@@ -46,28 +47,4 @@
 
 .button {
   padding: 0.4rem;
-}
-
-.list {
-  list-style: none;
-  padding: 0;
-  padding-top: 3rem;
-  margin: 0;
-  display: flex;
-  gap: 2rem;
-}
-
-.list > li {
-  max-width: 20rem;
-  text-align: left;
-}
-
-@media only screen and (max-width: 50rem) {
-  .list {
-    display: block;
-  }
-
-  .list > li {
-    padding-bottom: 1rem;
-  }
 }
