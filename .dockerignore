@@ -1,3 +1,18 @@
-.cache
+# Secrets and local data must never reach the image, at any depth
+**/.env*
+.git
+.shopify
+.claude
+.playwright-mcp
+**/*.sqlite*
+
+# Rebuilt inside the image
+**/node_modules
 build
-node_modules
+# Extensions are deployed by the Shopify CLI, not by this image
+extensions/*/
+.cache
+.react-router
+
+**/*.log
+**/*.md
