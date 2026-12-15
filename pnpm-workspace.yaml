@@ -3,6 +3,13 @@ packages:
 shamefullyHoist: true
 overrides:
   '@graphql-tools/batch-execute@10': 10.3.1
+  qs: ^6.16.0
+  # Patched versions that the parent packages' ranges don't reach (see README)
+  '@graphql-codegen/plugin-helpers@5>lodash': ^4.18.1
+  '@graphql-tools/utils@^10': ^12.0.2
+  '@graphql-tools/utils@^11': ^12.0.2
+  '@prisma/config>deepmerge-ts': ^8.0.2
+  '@prisma/config>effect': ^3.22.1
 allowBuilds:
   '@parcel/watcher': true
   '@prisma/client': true
