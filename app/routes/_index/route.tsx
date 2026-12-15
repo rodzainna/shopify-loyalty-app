@@ -6,6 +6,8 @@ import { loginErrorMessage } from "./error.server";
 
 import styles from "./styles.module.css";
 
+export const meta = () => [{ title: "Loyalty Rewards" }];
+
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const url = new URL(request.url);
 
@@ -30,9 +32,10 @@ export default function App() {
   return (
     <div className={styles.index}>
       <div className={styles.content}>
-        <h1 className={styles.heading}>A short heading about [your app]</h1>
+        <h1 className={styles.heading}>Loyalty Rewards</h1>
         <p className={styles.text}>
-          A tagline about [your app] that describes your value proposition.
+          Customer tiers and monthly campaigns for Shopify stores. In
+          development.
         </p>
         {showForm && (
           <Form className={styles.form} method="post">
@@ -46,20 +49,6 @@ export default function App() {
             </button>
           </Form>
         )}
-        <ul className={styles.list}>
-          <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
-          </li>
-          <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
-          </li>
-          <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
-          </li>
-        </ul>
       </div>
     </div>
   );
