@@ -85,7 +85,7 @@ All four run before each push, and CI runs them again with a production build.
 
 The webhook tests call the real route handlers with Shopify authentication and the database faked, so they need no credentials and no network.
 
-The discount Function has its own typecheck and tests, which need the Shopify CLI. They also run before each push, but CI does not run them yet.
+The discount Function has its own typecheck and tests, which need the Shopify CLI. They also run before each push and in CI.
 
 ```shell
 pnpm --filter loyalty-discount run typecheck
