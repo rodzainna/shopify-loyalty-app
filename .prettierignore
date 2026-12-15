@@ -8,3 +8,5 @@ public
 .claude
 pnpm-lock.yaml
 pnpm-workspace.yaml
+extensions/*/generated
+extensions/*/schema.graphql

@@ -19,6 +19,12 @@ project was scaffolded from, is not covered by this reservation and stays under
 the MIT license below. Changes made to those files for this project are covered
 by the reservation above.
 
+The files under `extensions/` that were generated from Shopify's extension
+templates (https://github.com/Shopify/extensions-templates), including each
+`schema.graphql`, are not covered by this reservation either. Shopify's rights
+and terms apply to them. Changes made to those files for this project are
+covered by the reservation above.
+
 --------------------------------------------------------------------------------
 
 MIT license of Shopify's app template:

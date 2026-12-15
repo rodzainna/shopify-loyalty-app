@@ -10,15 +10,15 @@ Working today:
 
 - Embedded app scaffold with Shopify authentication and session storage
 - `app/uninstalled` and `app/scopes_update` webhooks, with tests
+- A discount Function that takes 10% off the order, to prove the path from the app to checkout
 - CI, commit hooks, dependency updates and a Docker image
 
 The pages inside the admin are still the demo from Shopify's app template.
 
 ## Roadmap
 
-1. A discount Function that applies a fixed discount at checkout, to prove the path from app to checkout
-2. Customer tiers and monthly campaigns, configured in the admin
-3. Customer-facing pieces: thank-you page, customer account and theme blocks
+1. Customer tiers and monthly campaigns, configured in the admin
+2. Customer-facing pieces: thank-you page, customer account and theme blocks
 
 A custom app that contains a Function needs a Shopify Plus store.
 
@@ -45,6 +45,33 @@ Before the first run, create an app in your [Dev Dashboard](https://shopify.dev/
 
 The CLI supplies the environment variables, creates the local database and opens a tunnel. Press `p` to open the app and install it on your store.
 
+## Trying the discount
+
+The app has no screen for creating the discount yet. With `pnpm run dev` running, press `g` to open GraphiQL and run:
+
+```graphql
+mutation {
+  discountAutomaticAppCreate(
+    automaticAppDiscount: {
+      title: "Loyalty test 10%"
+      functionHandle: "loyalty-discount"
+      discountClasses: [ORDER]
+      startsAt: "2026-01-01T00:00:00Z"
+    }
+  ) {
+    automaticAppDiscount {
+      discountId
+    }
+    userErrors {
+      field
+      message
+    }
+  }
+}
+```
+
+Add a product to the cart on the development store, and the discount shows as **10% OFF ORDER** in the cart and at checkout.
+
 ## Testing and quality
 
 ```shell
@@ -57,6 +84,13 @@ pnpm run typecheck
 All four run before each push, and CI runs them again with a production build.
 
 The webhook tests call the real route handlers with Shopify authentication and the database faked, so they need no credentials and no network.
+
+The discount Function has its own typecheck and tests, which need the Shopify CLI. They also run before each push, but CI does not run them yet.
+
+```shell
+pnpm --filter loyalty-discount run typecheck
+pnpm --filter loyalty-discount run test
+```
 
 ## Docker
 
@@ -88,4 +122,4 @@ The container runs the database migrations on start. SQLite lives inside the con
 
 ## License
 
-All rights reserved: the code is public to be read and evaluated. Parts from Shopify's app template stay under the MIT license. See [LICENSE](LICENSE).
+All rights reserved: the code is public to be read and evaluated. Parts from Shopify's app template stay under the MIT license, and files generated from Shopify's extension templates remain Shopify's. See [LICENSE](LICENSE).
