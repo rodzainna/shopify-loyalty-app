@@ -19,6 +19,21 @@ jobs:
     timeout-minutes: 15
     env:
       SHOPIFY_CLI_NO_ANALYTICS: "1"
+      # The throwaway database below. These credentials exist only for this job.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,6 +52,10 @@ jobs:
       # Install only warns about unmet peers; this fails on them
       - run: pnpm peers check
       - run: pnpm prisma generate
+      # Proves the migrations apply to an empty database, and that they match schema.prisma
+      # (a schema edit without a migration fails here, exit code 2)
+      - run: pnpm prisma migrate deploy
+      - run: pnpm prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
       - run: pnpm run lint
       - run: pnpm run format:check
       - run: pnpm run typecheck

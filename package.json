@@ -13,6 +13,7 @@
     "start": "react-router-serve ./build/server/index.js",
     "docker-start": "npm run setup && npm run start",
     "setup": "prisma generate && prisma migrate deploy",
+    "db:up": "docker compose up -d --wait db",
     "lint": "oxlint",
     "shopify": "shopify",
     "prisma": "prisma",
