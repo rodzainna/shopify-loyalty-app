@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { isRunningOn, isValidTimeZone, localDate } from "./dates";
+import { describe, expect, it, vi } from "vitest";
+import {
+  isCalendarDate,
+  isRunningOn,
+  isValidTimeZone,
+  localDate,
+} from "./dates";
 
 describe("localDate", () => {
   it("is the same day in UTC", () => {
@@ -113,5 +118,75 @@ describe("isRunningOn", () => {
     expect(isRunningOn(span, "2026-12-31")).toBe(true);
     expect(isRunningOn(span, "2027-01-02")).toBe(true);
     expect(isRunningOn(span, "2027-01-03")).toBe(false);
+  });
+});
+
+describe("isCalendarDate", () => {
+  it("accepts a real day", () => {
+    expect(isCalendarDate("2026-12-16")).toBe(true);
+    expect(isCalendarDate("2028-02-29")).toBe(true);
+  });
+
+  it("refuses a day that does not exist", () => {
+    expect(isCalendarDate("2026-02-29")).toBe(false);
+    expect(isCalendarDate("2026-02-30")).toBe(false);
+    expect(isCalendarDate("2026-04-31")).toBe(false);
+    expect(isCalendarDate("2026-13-01")).toBe(false);
+    expect(isCalendarDate("2026-00-10")).toBe(false);
+  });
+
+  it("refuses text that is not written as YYYY-MM-DD", () => {
+    for (const value of [
+      "",
+      "2026-1-5",
+      "26-01-05",
+      "2026/01/05",
+      " 2026-01-05",
+      "2026-01-05T00:00",
+    ]) {
+      expect(isCalendarDate(value)).toBe(false);
+    }
+  });
+
+  it("refuses years before 1000, which are typos here", () => {
+    expect(isCalendarDate("0050-01-01")).toBe(false);
+    expect(isCalendarDate("0999-12-31")).toBe(false);
+    expect(isCalendarDate("1000-01-01")).toBe(true);
+    expect(localDate("0099-03-01T00:00:00Z", "UTC")).toBeUndefined();
+  });
+
+  it("refuses anything that is not text, without throwing", () => {
+    for (const value of [undefined, null, 20260105, {}, ["2026-01-05"]]) {
+      expect(isCalendarDate(value)).toBe(false);
+    }
+  });
+});
+
+describe("timezone lookups stay correct when repeated", () => {
+  it("gives the same day each time and still refuses a bad zone afterwards", () => {
+    const instant = "2026-03-01T01:30:00Z";
+    expect(localDate(instant, "America/New_York")).toBe("2026-02-28");
+    expect(localDate(instant, "America/New_York")).toBe("2026-02-28");
+    expect(localDate(instant, "Asia/Manila")).toBe("2026-03-01");
+    expect(localDate(instant, "Not/AZone")).toBeUndefined();
+    expect(isValidTimeZone("America/New_York")).toBe(true);
+    expect(isValidTimeZone("Not/AZone")).toBe(false);
+    expect(isValidTimeZone("")).toBe(false);
+  });
+});
+
+describe("formatter reuse", () => {
+  it("builds one formatter per timezone, not one per call", () => {
+    const build = vi.spyOn(Intl, "DateTimeFormat");
+    try {
+      // Intl accepts any letter case, and the cache is keyed by the spelling given,
+      // so this lowercase spelling is one no other test has cached
+      for (let day = 10; day < 20; day++) {
+        localDate(`2026-05-${day}T12:00:00Z`, "pacific/auckland");
+      }
+      expect(build).toHaveBeenCalledTimes(1);
+    } finally {
+      build.mockRestore();
+    }
   });
 });

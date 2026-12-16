@@ -8,6 +8,12 @@ describe("percentToDecimal", () => {
     }
   });
 
+  it("gives 0 for more than 100%, never a discount above the price", () => {
+    for (const bad of [10_001, 25_000, 1e21]) {
+      expect(percentToDecimal(bad)).toBe("0");
+    }
+  });
+
   it("writes whole percents without decimals", () => {
     expect(percentToDecimal(1000)).toBe("10");
     expect(percentToDecimal(10_000)).toBe("100");

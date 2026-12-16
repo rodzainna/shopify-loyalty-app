@@ -2,17 +2,59 @@
 // Captures the year, month and day so impossible dates can be refused.
 const ISO_INSTANT =
   /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
+const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-// True when Intl knows the timezone. Empty or missing is not a timezone: Intl
+// A real day, not just numbers in range: 2026-02-30 has no such day, and a day
+// that does exist survives a round trip through Date. Years before 1000 are
+// refused on purpose: they are typos here, and Date.UTC reads 0-99 as 1900-1999.
+function isRealDay(year: number, month: number, day: number): boolean {
+  if (year < 1000) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+// A campaign day as written in the form: YYYY-MM-DD, and a real day.
+export function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = CALENDAR_DATE.exec(value);
+  return (
+    match !== null &&
+    isRealDay(Number(match[1]), Number(match[2]), Number(match[3]))
+  );
+}
+
+// Building a formatter is slow and a shop has one timezone, so each is built once.
+// The key is the spelling given; in practice the cache holds a handful of entries.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+// Undefined for an empty or unknown timezone. Empty is refused on purpose: Intl
 // would quietly use the server's.
-export function isValidTimeZone(timeZone: string): boolean {
-  if (!timeZone) return false;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone });
-    return true;
-  } catch {
-    return false;
+function dayFormatter(timeZone: string): Intl.DateTimeFormat | undefined {
+  if (!timeZone) return undefined;
+  let formatter = formatters.get(timeZone);
+  if (!formatter) {
+    try {
+      formatter = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      });
+    } catch {
+      return undefined;
+    }
+    formatters.set(timeZone, formatter);
   }
+  return formatter;
+}
+
+// True when Intl knows the timezone.
+export function isValidTimeZone(timeZone: string): boolean {
+  return dayFormatter(timeZone) !== undefined;
 }
 
 // The shop-local calendar day (YYYY-MM-DD) that an instant falls on. Campaign
@@ -23,23 +65,14 @@ export function localDate(
   timeZone: string,
 ): string | undefined {
   const match = ISO_INSTANT.exec(instant);
-  if (!match || !isValidTimeZone(timeZone)) return undefined;
+  const formatter = dayFormatter(timeZone);
+  if (!match || !formatter) return undefined;
+  // The pattern allows 2026-02-30, so the written day is checked too
+  if (!isRealDay(Number(match[1]), Number(match[2]), Number(match[3]))) {
+    return undefined;
+  }
 
-  // The regex allows 2026-02-30; a real day survives a round trip through Date
-  const [year, month, day] = [match[1], match[2], match[3]].map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  const written = new Date(Date.UTC(year, month - 1, day));
-  if (written.getUTCMonth() !== month - 1) return undefined;
-
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date(instant));
+  const parts = formatter.formatToParts(new Date(instant));
   const part = (type: string) =>
     parts.find((p) => p.type === type)?.value ?? "";
   return `${part("year").padStart(4, "0")}-${part("month")}-${part("day")}`;

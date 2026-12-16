@@ -1,6 +1,7 @@
 // What a customer is measured on. The first three count orders in the campaign's
 // window; cart_items counts the items in the cart at checkout (no history).
-export type Measure = "spend" | "orders" | "items" | "cart_items";
+export const MEASURES = ["spend", "orders", "items", "cart_items"] as const;
+export type Measure = (typeof MEASURES)[number];
 
 // Percentages are whole hundredths of a percent (750 is 7.5%), money is whole
 // minor units of the shop currency (cents), so there is no float rounding.

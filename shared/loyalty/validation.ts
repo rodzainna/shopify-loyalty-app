@@ -1,3 +1,4 @@
+import { isCalendarDate } from "./dates";
 import {
   MAX_ACTIVE_CAMPAIGNS,
   MAX_AMOUNT_MINOR,
@@ -8,11 +9,16 @@ import {
   MAX_PRODUCTS_PER_REWARD,
   MAX_THRESHOLD,
 } from "./limits";
-import type { CampaignInput, Level, Measure, Reward } from "./types";
+import { MEASURES } from "./types";
+import type { CampaignInput, Level, Reward } from "./types";
 
-const MEASURES: readonly Measure[] = ["spend", "orders", "items", "cart_items"];
 // No leading zeros, so "1" and "01" cannot pass as two products
 const PRODUCT_ID = /^gid:\/\/shopify\/Product\/[1-9]\d*$/;
+
+const PERCENT_MESSAGE = "Percent must be from 0.01 to 100";
+const AMOUNT_MESSAGE = "Amount must be more than 0";
+const CHOOSE_REWARD_MESSAGE = "Choose a reward";
+const ON_OFF_MESSAGE = "Choose on or off";
 
 // Keyed by field: "name", "endDate", "levels", "levels.1.threshold", "levels.1.reward".
 // An empty object means the campaign is valid. Input from a form or the database
@@ -23,24 +29,6 @@ export function hasErrors(errors: CampaignErrors): boolean {
   return Object.keys(errors).length > 0;
 }
 
-// A real day, not just the right shape: 2026-02-30 is refused
-function isCalendarDate(value: unknown): value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-  const [year, month, day] = value.split("-").map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
-}
-
 function isPercent(value: number): boolean {
   return Number.isInteger(value) && value >= 1 && value <= MAX_PERCENT;
 }
@@ -49,9 +37,19 @@ function isAmount(value: number): boolean {
   return Number.isInteger(value) && value >= 1 && value <= MAX_AMOUNT_MINOR;
 }
 
+function isThreshold(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= MAX_THRESHOLD
+  );
+}
+
 function validateProducts(productIds: unknown): string | undefined {
-  if (!Array.isArray(productIds) || productIds.length < 1)
+  if (!Array.isArray(productIds) || productIds.length < 1) {
     return "Choose at least one product";
+  }
   if (productIds.length > MAX_PRODUCTS_PER_REWARD) {
     return `Choose at most ${MAX_PRODUCTS_PER_REWARD} products`;
   }
@@ -68,90 +66,68 @@ function validateProducts(productIds: unknown): string | undefined {
 export function validateReward(
   reward: Reward | null | undefined,
 ): string | undefined {
-  if (!reward || typeof reward !== "object") return "Choose a reward";
+  if (!reward || typeof reward !== "object") return CHOOSE_REWARD_MESSAGE;
   switch (reward.kind) {
     case "free_shipping":
       return undefined;
     case "order_percent":
-      return isPercent(reward.percent)
-        ? undefined
-        : "Percent must be from 0.01 to 100";
+      return isPercent(reward.percent) ? undefined : PERCENT_MESSAGE;
     case "order_amount":
-      return isAmount(reward.amountMinor)
-        ? undefined
-        : "Amount must be more than 0";
+      return isAmount(reward.amountMinor) ? undefined : AMOUNT_MESSAGE;
     case "product_percent":
-      if (!isPercent(reward.percent)) return "Percent must be from 0.01 to 100";
+      if (!isPercent(reward.percent)) return PERCENT_MESSAGE;
       return validateProducts(reward.productIds);
     case "product_amount":
-      if (!isAmount(reward.amountMinor)) return "Amount must be more than 0";
+      if (!isAmount(reward.amountMinor)) return AMOUNT_MESSAGE;
       return validateProducts(reward.productIds);
     default:
       // Data from a form or the database is not trusted to match the type
-      return "Choose a reward";
+      return CHOOSE_REWARD_MESSAGE;
   }
 }
 
-export function validateCampaign(campaign: CampaignInput): CampaignErrors {
+// Checked trimmed: the caller saves the trimmed name too
+function validateName(value: unknown): string | undefined {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (name === "") return "Enter a name";
+  if (name.length > MAX_NAME_LENGTH) {
+    return `Use at most ${MAX_NAME_LENGTH} characters`;
+  }
+  return undefined;
+}
+
+function validateWindow(startDate: unknown, endDate: unknown): CampaignErrors {
   const errors: CampaignErrors = {};
-
-  // Checked trimmed: the caller saves the trimmed name too
-  const name = typeof campaign.name === "string" ? campaign.name.trim() : "";
-  if (name === "") {
-    errors.name = "Enter a name";
-  } else if (name.length > MAX_NAME_LENGTH) {
-    errors.name = `Use at most ${MAX_NAME_LENGTH} characters`;
-  }
-
-  if (!MEASURES.includes(campaign.measure)) {
-    errors.measure = "Choose what to measure";
-  }
-
-  if (typeof campaign.stackRewards !== "boolean") {
-    errors.stackRewards = "Choose on or off";
-  }
-  if (typeof campaign.shareProgress !== "boolean") {
-    errors.shareProgress = "Choose on or off";
-  }
-
-  const { startDate, endDate } = campaign;
   const startOk = isCalendarDate(startDate);
-  const endOk = isCalendarDate(endDate);
-  if (!startDate) {
-    errors.startDate = "Enter a start date";
-  } else if (!startOk) {
-    errors.startDate = "Enter a valid date";
-  }
-  if (!endDate) {
-    errors.endDate = "Enter an end date";
-  } else if (!endOk) {
-    errors.endDate = "Enter a valid date";
-  } else if (startOk && endDate < startDate) {
+
+  if (!startDate) errors.startDate = "Enter a start date";
+  else if (!startOk) errors.startDate = "Enter a valid date";
+
+  if (!endDate) errors.endDate = "Enter an end date";
+  else if (!isCalendarDate(endDate)) errors.endDate = "Enter a valid date";
+  else if (startOk && endDate < startDate) {
     // YYYY-MM-DD sorts as text. The end day is included, so one day is fine.
     errors.endDate = "The end date can't be before the start date";
   }
+  return errors;
+}
 
-  const levels: readonly (Level | null | undefined)[] = Array.isArray(
-    campaign.levels,
-  )
-    ? campaign.levels
+function validateLevels(value: unknown): CampaignErrors {
+  const errors: CampaignErrors = {};
+  const levels: readonly (Level | null | undefined)[] = Array.isArray(value)
+    ? value
     : [];
-  if (levels.length < 1) {
-    errors.levels = "Add at least one level";
-  } else if (levels.length > MAX_LEVELS) {
+
+  if (levels.length < 1) errors.levels = "Add at least one level";
+  else if (levels.length > MAX_LEVELS) {
     errors.levels = `Use at most ${MAX_LEVELS} levels`;
   }
 
   // The last threshold that was itself valid, so one bad level does not hide the next error
   let lastValid: number | undefined;
-  levels.forEach((level, index) => {
+  for (const [index, level] of levels.entries()) {
     const threshold = level?.threshold;
-    if (
-      typeof threshold !== "number" ||
-      !Number.isInteger(threshold) ||
-      threshold < 1 ||
-      threshold > MAX_THRESHOLD
-    ) {
+    if (!isThreshold(threshold)) {
       errors[`levels.${index}.threshold`] = "Enter a whole number above 0";
     } else if (lastValid !== undefined && threshold <= lastValid) {
       errors[`levels.${index}.threshold`] =
@@ -162,26 +138,52 @@ export function validateCampaign(campaign: CampaignInput): CampaignErrors {
 
     const rewardError = validateReward(level?.reward);
     if (rewardError) errors[`levels.${index}.reward`] = rewardError;
-  });
-
+  }
   return errors;
 }
 
-export interface ConfigSizeResult {
-  ok: boolean;
-  bytes: number;
-  error?: string;
+export function validateCampaign(campaign: CampaignInput): CampaignErrors {
+  // Added in the order the form shows the fields, so the first key is the first
+  // field to focus.
+  const errors: CampaignErrors = {};
+  const nameError = validateName(campaign.name);
+  if (nameError) errors.name = nameError;
+  if (!MEASURES.includes(campaign.measure)) {
+    errors.measure = "Choose what to measure";
+  }
+  if (typeof campaign.stackRewards !== "boolean") {
+    errors.stackRewards = ON_OFF_MESSAGE;
+  }
+  if (typeof campaign.shareProgress !== "boolean") {
+    errors.shareProgress = ON_OFF_MESSAGE;
+  }
+  Object.assign(
+    errors,
+    validateWindow(campaign.startDate, campaign.endDate),
+    validateLevels(campaign.levels),
+  );
+  return errors;
 }
+
+// A refusal always carries its message, and a pass never does.
+export type ConfigSizeResult =
+  | { ok: true; bytes: number; error?: undefined }
+  | { ok: false; bytes: number; error: string };
 
 // The config goes into one metafield that the Function reads. Checked on every
 // save, because a value over the platform limit is dropped without an error.
 export function checkConfigSize(config: {
   campaigns: readonly unknown[];
 }): ConfigSizeResult {
-  const bytes = new TextEncoder().encode(JSON.stringify(config)).length;
-
   if (!Array.isArray(config?.campaigns)) {
-    return { ok: false, bytes, error: "The campaigns list is missing" };
+    return { ok: false, bytes: 0, error: "The campaigns list is missing" };
+  }
+  let bytes: number;
+  try {
+    bytes = new TextEncoder().encode(JSON.stringify(config)).length;
+  } catch {
+    // A circular reference or a BigInt cannot be written as JSON
+    return { ok: false, bytes: 0, error: "The campaigns cannot be published" };
   }
   // The config holds only the campaigns that are running
   if (config.campaigns.length > MAX_ACTIVE_CAMPAIGNS) {
