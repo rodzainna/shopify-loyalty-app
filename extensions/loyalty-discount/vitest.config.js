@@ -1,5 +1,6 @@
 export default {
   test: {
-    forceRerunTriggers: ["**/tests/fixtures/**", "**/src/**"],
+    // The Function bundles code from the repo's shared folder
+    forceRerunTriggers: ["**/tests/fixtures/**", "**/src/**", "**/shared/**"],
   },
 };
