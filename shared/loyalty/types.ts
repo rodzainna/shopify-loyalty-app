@@ -1,0 +1,35 @@
+// What a customer is measured on. The first three count orders in the campaign's
+// window; cart_items counts the items in the cart at checkout (no history).
+export type Measure = "spend" | "orders" | "items" | "cart_items";
+
+// Percentages are whole hundredths of a percent (750 is 7.5%), money is whole
+// minor units of the shop currency (cents), so there is no float rounding.
+export type Reward =
+  | { kind: "order_percent"; percent: number }
+  | { kind: "order_amount"; amountMinor: number }
+  | { kind: "product_percent"; percent: number; productIds: string[] }
+  | { kind: "product_amount"; amountMinor: number; productIds: string[] }
+  | { kind: "free_shipping" };
+
+// The threshold is "at least": spend in minor units, otherwise a count.
+export interface Level {
+  threshold: number;
+  reward: Reward;
+}
+
+export interface CampaignInput {
+  name: string;
+  measure: Measure;
+  // Whole days in the shop's timezone, as YYYY-MM-DD. The end day is included.
+  startDate: string;
+  endDate: string;
+  // Switch 1: the reward can combine with other campaigns' rewards.
+  stackRewards: boolean;
+  // Switch 2: orders counted here also count toward other campaigns.
+  shareProgress: boolean;
+  levels: Level[];
+}
+
+export interface ShopSettings {
+  percentStacking: "add_up" | "multiply";
+}
