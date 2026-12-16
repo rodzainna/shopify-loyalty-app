@@ -33,3 +33,38 @@ export interface CampaignInput {
 export interface ShopSettings {
   percentStacking: "add_up" | "multiply";
 }
+
+// A saved campaign: one row per campaign, whose revision goes up whenever the
+// window or measure changes, so progress worked out under old rules can be told apart.
+export interface Campaign extends CampaignInput {
+  id: string;
+  revision: number;
+  // ISO instant. Breaks a tie when two campaigns start on the same day.
+  createdAt: string;
+}
+
+export interface RefundRecord {
+  spendMinor: number;
+  items: number;
+}
+
+// One paid order as we store it. Spend is the item subtotal after discounts,
+// without shipping, tax, tips or gift cards; items skip gift cards too.
+// The campaign day comes from processedAt (when it was placed), not paidAt.
+export interface OrderRecord {
+  orderId: string;
+  // ISO instants. The paid fields are null until the paid event arrives.
+  processedAt: string;
+  paidAt: string | null;
+  cancelledAt: string | null;
+  spendMinor: number;
+  items: number;
+  refunds: RefundRecord[];
+}
+
+export interface CampaignProgress {
+  campaignId: string;
+  revision: number;
+  // Minor units for spend, otherwise a count
+  value: number;
+}
