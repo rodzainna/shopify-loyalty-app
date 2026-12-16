@@ -1,0 +1,22 @@
+# The local database for development: `pnpm db:up`.
+# The credentials are for this container only, which listens on localhost.
+# Port 5433 leaves 5432 free for any other Postgres on this machine.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: loyalty
+      POSTGRES_PASSWORD: loyalty
+      POSTGRES_DB: loyalty
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U loyalty -d loyalty"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  db-data:

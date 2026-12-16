@@ -40,22 +40,24 @@ A custom app that contains a Function needs a Shopify Plus store.
 | ------- | ------------------------------------------------------------------------------------------ |
 | App     | React Router 7, React 19, TypeScript 7, Vite 8                                             |
 | Shopify | `@shopify/shopify-app-react-router`, App Bridge, Polaris web components, Admin API 2026-10 |
-| Data    | Prisma 6 with SQLite                                                                       |
+| Data    | Prisma 6 with PostgreSQL 17                                                                |
 | Quality | Vitest, Oxlint, Prettier, Husky, commitlint, GitHub Actions                                |
 | Runtime | Node 26, pnpm 12                                                                           |
 
 ## Running locally
 
-You need Node 26, pnpm 12, the [Shopify CLI](https://shopify.dev/docs/apps/tools/cli), and a Partner account with a development store.
+You need Node 26, pnpm 12, Docker (or [OrbStack](https://orbstack.dev)) for the local database, the [Shopify CLI](https://shopify.dev/docs/apps/tools/cli), and a Partner account with a development store.
 
 ```shell
 pnpm install
+cp .env.example .env
+pnpm run db:up
 pnpm run dev
 ```
 
 Before the first run, create an app in your [Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard) and put its Client ID in `shopify.app.toml` as `client_id`.
 
-The CLI supplies the environment variables, creates the local database and opens a tunnel. Press `p` to open the app and install it on your store.
+`pnpm run db:up` starts Postgres in a container on port 5433, and `.env` holds its address. The CLI supplies the Shopify environment variables, applies the database migrations and opens a tunnel. Press `p` to open the app and install it on your store. If `pnpm run dev` stops with a Prisma connection error, the database is not running (`pnpm run db:up`) or `.env` is missing. If you ran an earlier version that used SQLite, delete `prisma/dev.sqlite`: it is no longer used.
 
 ## Trying the discount
 
@@ -112,11 +114,11 @@ The app's URL is baked into the build, so pass it as a build argument:
 docker build --build-arg SHOPIFY_APP_URL=https://your-app-host -t loyalty-rewards .
 docker run -p 3000:3000 \
   -e SHOPIFY_APP_URL=https://your-app-host \
-  -e SHOPIFY_API_KEY -e SHOPIFY_API_SECRET -e SCOPES \
+  -e SHOPIFY_API_KEY -e SHOPIFY_API_SECRET -e SCOPES -e DATABASE_URL \
   loyalty-rewards
 ```
 
-The container runs the database migrations on start. SQLite lives inside the container, so sessions are lost when it is replaced, and only one instance can run. The image has not been deployed to a host yet.
+The container runs the database migrations on start, so `DATABASE_URL` must point at a Postgres database, with a direct connection and not a pooled one (a transaction pooler breaks the migration lock). Hosted databases usually need `?sslmode=require` on the URL. Sessions live in that database, so they survive a replaced container. The image has not been deployed to a host yet.
 
 ## Key decisions
 
