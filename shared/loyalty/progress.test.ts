@@ -420,3 +420,13 @@ describe("computeProgress: stability", () => {
     expect(new Set(result.map((p) => p.value)).size).toBe(1);
   });
 });
+
+describe("computeProgress with a stored measure it does not know", () => {
+  it("leaves that campaign out and keeps the others correct", () => {
+    // Stored data is not trusted to match the types
+    const odd = campaign({ id: "odd", measure: "visits" as never });
+    const result = computeProgress([order()], [odd, campaign()], "UTC");
+    expect(result.map((p) => p.campaignId)).toEqual(["A"]);
+    expect(result.every((p) => Number.isFinite(p.value))).toBe(true);
+  });
+});

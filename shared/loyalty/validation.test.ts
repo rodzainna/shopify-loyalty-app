@@ -5,6 +5,7 @@ import {
   MAX_LEVELS,
   MAX_NAME_LENGTH,
   MAX_PRODUCTS_PER_REWARD,
+  MAX_THRESHOLD,
 } from "./limits";
 import type { CampaignInput, Level, Reward } from "./types";
 import {
@@ -167,6 +168,35 @@ describe("validateCampaign: levels", () => {
       );
       expect(errors["levels.0.threshold"]).toBeDefined();
     }
+  });
+
+  it("accepts the highest threshold and refuses one above it", () => {
+    const at = (threshold: number) =>
+      validateCampaign(
+        campaign({
+          levels: [{ threshold, reward: { kind: "free_shipping" } }],
+        }),
+      )["levels.0.threshold"];
+    expect(at(1)).toBeUndefined();
+    expect(at(MAX_THRESHOLD)).toBeUndefined();
+    expect(at(MAX_THRESHOLD + 1)).toBeDefined();
+  });
+
+  it("lists errors in form order, so a form can focus the first one", () => {
+    const errors = validateCampaign(
+      campaign({
+        name: "",
+        measure: "nope" as never,
+        endDate: "2026-02-30",
+        levels: [],
+      }),
+    );
+    expect(Object.keys(errors)).toEqual([
+      "name",
+      "measure",
+      "endDate",
+      "levels",
+    ]);
   });
 
   it("names the level that is wrong", () => {
@@ -339,6 +369,16 @@ describe("validateCampaign: threshold order with a bad level between", () => {
 });
 
 describe("checkConfigSize", () => {
+  it("returns a refusal, not an error, when the config cannot be turned into text", () => {
+    const circular: { campaigns: unknown[] } = { campaigns: [] };
+    circular.campaigns.push(circular);
+    for (const config of [circular, { campaigns: [{ id: 1n }] }]) {
+      const result = checkConfigSize(config);
+      expect(result.ok).toBe(false);
+      expect(result.error).toBeTruthy();
+    }
+  });
+
   it("returns an error, not an exception, when there is no campaigns list", () => {
     const result = checkConfigSize({} as never);
     expect(result.ok).toBe(false);
