@@ -26,7 +26,8 @@ describe("Default Integration Test", () => {
     functionInfo = await getFunctionInfo(functionDir);
     ({ schemaPath, functionRunnerPath, wasmPath, targeting } = functionInfo);
     schema = await loadSchema(schemaPath);
-  }, 45000);
+    // A cold build can take over 45 s, which failed a push once
+  }, 120000);
 
   const fixturesDir = path.join(import.meta.dirname, "fixtures");
   const fixtureFiles = fs
