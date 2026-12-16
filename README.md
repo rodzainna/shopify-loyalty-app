@@ -17,10 +17,22 @@ The pages inside the admin are still the demo from Shopify's app template.
 
 ## Roadmap
 
-1. Customer tiers and monthly campaigns, configured in the admin
-2. Customer-facing pieces: thank-you page, customer account and theme blocks
+**v1** (this repo, in progress)
+
+- Campaigns set in the admin, each with its own dates, a measure (spend, number of orders or items) and levels with rewards
+- Rewards applied at checkout by a Shopify Function, with rules for how campaigns stack
+- Progress built from paid, cancelled and refunded orders from the last 60 days, shown in a storefront block
+- A privacy page, compliance webhooks and a deployed demo
 
 A custom app that contains a Function needs a Shopify Plus store.
+
+**v2** (planned)
+
+- A merchant setting for how often a reward applies: on every order, or once per customer
+- A formula builder to combine rewards, such as (A + B) × C, and a priority order for campaigns
+- A free-item reward
+- A thank-you page message and a customer account card
+- Guest orders matched by email, and order history older than 60 days
 
 ## Tech stack
 
