@@ -1,4 +1,5 @@
 import { isValidTimeZone } from "../shared/loyalty/dates";
+import { isAccessLost } from "./access-lost.server";
 
 // What the app needs to know about the store: campaign days follow its time zone,
 // and money is shown in its currency.
@@ -74,9 +75,8 @@ export async function getShopInfo(
     }
     return info;
   } catch (error) {
-    // A thrown Response means Shopify refused the request (a revoked token, say),
-    // which the last answer must not hide
-    if (!earlier || error instanceof Response) throw error;
+    // Losing access (a revoked token, say) is not hidden by the last answer
+    if (!earlier || isAccessLost(error)) throw error;
     console.warn(
       `Using the last known shop info for ${shop}: ${error instanceof Error ? error.message : String(error)}`,
     );

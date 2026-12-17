@@ -16,6 +16,7 @@ export async function formContext(request: Request) {
   if (!today) throw new Error("Could not work out the shop's day");
   return {
     shop: session.shop,
+    admin,
     redirect,
     today,
     currencyCode: info.currencyCode,

@@ -1,4 +1,7 @@
-import { MAX_LEVELS } from "../../shared/loyalty/limits";
+import {
+  MAX_LEVELS,
+  MAX_PRODUCTS_PER_REWARD,
+} from "../../shared/loyalty/limits";
 import { MEASURES } from "../../shared/loyalty/types";
 import { THRESHOLD_MESSAGE } from "../../shared/loyalty/validation";
 import type {
@@ -8,22 +11,45 @@ import type {
   Reward,
 } from "../../shared/loyalty/types";
 
-// The reward kinds the form can edit. Product rewards come with the product picker.
 export const REWARD_KINDS = [
   "order_percent",
   "order_amount",
+  "product_percent",
+  "product_amount",
   "free_shipping",
 ] as const;
 export type RewardKind = (typeof REWARD_KINDS)[number];
 
 // What the merchant has typed. Everything is text, so a half-typed number is not
 // lost; the server turns it into numbers and checks it.
+// A chosen product. Only the id is saved; the title is for the merchant to read.
+export interface ProductDraft {
+  id: string;
+  title: string;
+  // The shop no longer has this product; the form says so beside it
+  deleted?: boolean;
+}
+
 export interface LevelDraft {
   threshold: string;
   // "" until a reward is chosen
   kind: RewardKind | "";
   // Percent or money, as typed; unused for free shipping
   value: string;
+  // Only for the product rewards
+  products: ProductDraft[];
+}
+
+export function isPercentKind(kind: LevelDraft["kind"]): boolean {
+  return kind === "order_percent" || kind === "product_percent";
+}
+
+export function isAmountKind(kind: LevelDraft["kind"]): boolean {
+  return kind === "order_amount" || kind === "product_amount";
+}
+
+export function isProductKind(kind: LevelDraft["kind"]): boolean {
+  return kind === "product_percent" || kind === "product_amount";
 }
 
 export interface CampaignDraft {
@@ -38,22 +64,46 @@ export interface CampaignDraft {
 
 export const PERCENT_PLACES = 2;
 
-// A campaign has a reward the form cannot show yet, so it must not be saved from it.
-export class UnsupportedRewardError extends Error {
-  override name = "UnsupportedRewardError";
-}
-
 export function emptyLevel(): LevelDraft {
-  return { threshold: "", kind: "", value: "" };
+  return { threshold: "", kind: "", value: "", products: [] };
 }
 
 // A different reward starts with an empty value: a percent typed for one kind is
-// not an amount for another.
+// not an amount for another. The chosen products stay between the two product
+// rewards and go otherwise.
 export function withRewardKind(
   level: LevelDraft,
   kind: LevelDraft["kind"],
 ): LevelDraft {
-  return kind === level.kind ? level : { ...level, kind, value: "" };
+  if (kind === level.kind) return level;
+  return {
+    ...level,
+    kind,
+    value: "",
+    products:
+      isProductKind(kind) && isProductKind(level.kind) ? level.products : [],
+  };
+}
+
+// What the picker answered becomes the level's products: it opens with the current
+// ones selected, so its answer is the whole new list. The same product twice, or
+// more than the limit, cannot get through.
+export function withPickedProducts(
+  level: LevelDraft,
+  picked: readonly ProductDraft[],
+): LevelDraft {
+  const seen = new Set<string>();
+  const products: ProductDraft[] = [];
+  for (const { id, title } of picked) {
+    if (seen.has(id) || products.length >= MAX_PRODUCTS_PER_REWARD) continue;
+    seen.add(id);
+    products.push({ id, title });
+  }
+  return { ...level, products };
+}
+
+export function withoutProduct(level: LevelDraft, id: string): LevelDraft {
+  return { ...level, products: level.products.filter((p) => p.id !== id) };
 }
 
 // Money thresholds and count thresholds are typed differently, so a number typed for
@@ -130,15 +180,23 @@ function parseCount(text: string): number {
 const NO_REWARD = { kind: "none" } as unknown as Reward;
 
 function rewardFromDraft(
-  kind: LevelDraft["kind"],
-  value: string,
+  { kind, value, products }: LevelDraft,
   currencyDigits: number,
 ): Reward {
+  const productIds = products.map((product) => product.id);
   switch (kind) {
     case "order_percent":
       return { kind, percent: parseDecimal(value, PERCENT_PLACES) };
     case "order_amount":
       return { kind, amountMinor: parseDecimal(value, currencyDigits) };
+    case "product_percent":
+      return { kind, percent: parseDecimal(value, PERCENT_PLACES), productIds };
+    case "product_amount":
+      return {
+        kind,
+        amountMinor: parseDecimal(value, currencyDigits),
+        productIds,
+      };
     case "free_shipping":
       return { kind };
     default:
@@ -165,15 +223,46 @@ export function inputFromDraft(
         draft.measure === "spend"
           ? parseDecimal(level.threshold, currencyDigits)
           : parseCount(level.threshold),
-      reward: rewardFromDraft(level.kind, level.value, currencyDigits),
+      reward: rewardFromDraft(level, currencyDigits),
     })),
   };
+}
+
+// A product's name for the form: its title, or a stand-in when Shopify has no such
+// product any more or the lookup did not answer.
+function productDraft(
+  id: string,
+  names: Record<string, string | null>,
+): ProductDraft {
+  const name = names[id];
+  // The number tells two deleted products apart
+  const number = id.split("/").at(-1) ?? id;
+  if (name === null) {
+    return { id, title: `Deleted product ${number}`, deleted: true };
+  }
+  return { id, title: name ?? `Product ${number}` };
+}
+
+// A deleted product must go before the campaign is saved: a reward for a product that
+// can never be in a cart would silently never apply.
+export function deletedProductErrors(
+  draft: CampaignDraft,
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const [index, level] of draft.levels.entries()) {
+    if (level.products.some((product) => product.deleted)) {
+      errors[`levels.${index}.products`] =
+        "Remove the deleted products to save this campaign";
+    }
+  }
+  return errors;
 }
 
 function levelDraft(
   level: Campaign["levels"][number],
   measure: Measure,
   currencyDigits: number,
+  names: Record<string, string | null>,
 ): LevelDraft {
   const threshold = formatDecimal(
     level.threshold,
@@ -186,26 +275,38 @@ function levelDraft(
         threshold,
         kind: reward.kind,
         value: formatDecimal(reward.percent, PERCENT_PLACES, true),
+        products: [],
       };
     case "order_amount":
       return {
         threshold,
         kind: reward.kind,
         value: formatDecimal(reward.amountMinor, currencyDigits),
+        products: [],
+      };
+    case "product_percent":
+      return {
+        threshold,
+        kind: reward.kind,
+        value: formatDecimal(reward.percent, PERCENT_PLACES, true),
+        products: reward.productIds.map((id) => productDraft(id, names)),
+      };
+    case "product_amount":
+      return {
+        threshold,
+        kind: reward.kind,
+        value: formatDecimal(reward.amountMinor, currencyDigits),
+        products: reward.productIds.map((id) => productDraft(id, names)),
       };
     case "free_shipping":
-      return { threshold, kind: reward.kind, value: "" };
-    default:
-      // Product rewards are saved by the product picker, which comes later
-      throw new UnsupportedRewardError(
-        `The form cannot edit a ${reward.kind} reward yet`,
-      );
+      return { threshold, kind: reward.kind, value: "", products: [] };
   }
 }
 
 export function draftFromCampaign(
   campaign: Campaign,
   currencyDigits: number,
+  productNames: Record<string, string | null> = {},
 ): CampaignDraft {
   return {
     name: campaign.name,
@@ -215,13 +316,30 @@ export function draftFromCampaign(
     stackRewards: campaign.stackRewards,
     shareProgress: campaign.shareProgress,
     levels: campaign.levels.map((level) =>
-      levelDraft(level, campaign.measure, currencyDigits),
+      levelDraft(level, campaign.measure, currencyDigits, productNames),
     ),
   };
 }
 
 function isText(value: unknown): value is string {
   return typeof value === "string";
+}
+
+// A level's products as the browser sent them; null when they are not a list of
+// products. One more than the limit passes, so the validation can say "at most".
+function readProductDrafts(value: unknown): ProductDraft[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_PRODUCTS_PER_REWARD + 1) {
+    return null;
+  }
+  const products: ProductDraft[] = [];
+  for (const product of value as unknown[]) {
+    if (typeof product !== "object" || product === null) return null;
+    const { id, title } = product as Record<string, unknown>;
+    if (!isText(id)) return null;
+    products.push({ id, title: isText(title) ? title : "" });
+  }
+  return products;
 }
 
 // The draft arrives as text from the browser, so it is checked before it is used.
@@ -244,14 +362,22 @@ export function readDraft(text: unknown): CampaignDraft | null {
   const readLevels: LevelDraft[] = [];
   for (const level of levels as unknown[]) {
     if (typeof level !== "object" || level === null) return null;
-    const { threshold, kind, value: amount } = level as Record<string, unknown>;
+    const {
+      threshold,
+      kind,
+      value: amount,
+      products,
+    } = level as Record<string, unknown>;
     if (!isText(threshold) || !isText(amount)) return null;
+    const readProducts = readProductDrafts(products);
+    if (!readProducts) return null;
     readLevels.push({
       threshold,
       kind: (REWARD_KINDS as readonly unknown[]).includes(kind)
         ? (kind as RewardKind)
         : "",
       value: amount,
+      products: readProducts,
     });
   }
 

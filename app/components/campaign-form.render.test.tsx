@@ -22,8 +22,8 @@ const draft: CampaignDraft = {
   stackRewards: true,
   shareProgress: true,
   levels: [
-    { threshold: "50.00", kind: "order_percent", value: "7.5" },
-    { threshold: "100.00", kind: "free_shipping", value: "" },
+    { threshold: "50.00", kind: "order_percent", value: "7.5", products: [] },
+    { threshold: "100.00", kind: "free_shipping", value: "", products: [] },
   ],
 };
 
@@ -41,6 +41,7 @@ function render(
         errors={{}}
         saving={false}
         onSave={vi.fn()}
+        onPickProducts={vi.fn()}
         {...props}
       />
     </MemoryRouter>,
@@ -83,8 +84,18 @@ describe("the campaign form", () => {
       initial: {
         ...draft,
         levels: [
-          { threshold: "50", kind: "order_percent", value: "7.5" },
-          { threshold: "100", kind: "order_amount", value: "12.50" },
+          {
+            threshold: "50",
+            kind: "order_percent",
+            value: "7.5",
+            products: [],
+          },
+          {
+            threshold: "100",
+            kind: "order_amount",
+            value: "12.50",
+            products: [],
+          },
         ],
       },
       currencyCode: "EUR",
@@ -107,8 +118,8 @@ describe("the campaign form", () => {
       initial: {
         ...draft,
         levels: [
-          { threshold: "", kind: "order_percent", value: "150" },
-          { threshold: "100", kind: "", value: "" },
+          { threshold: "", kind: "order_percent", value: "150", products: [] },
+          { threshold: "100", kind: "", value: "", products: [] },
         ],
       },
     });
@@ -136,6 +147,136 @@ describe("the campaign form", () => {
     expect(html).toMatch(
       /<s-text-field label="Number of orders, at least"[^>]*error="Enter a whole number above 0"/,
     );
+  });
+
+  it("lists a product reward's products by name, with a way to remove each", () => {
+    const html = render({
+      initial: {
+        ...draft,
+        levels: [
+          {
+            threshold: "50.00",
+            kind: "product_percent",
+            value: "15",
+            products: [
+              { id: "gid://shopify/Product/1", title: "Blue mug" },
+              { id: "gid://shopify/Product/2", title: "Deleted product" },
+            ],
+          },
+        ],
+      },
+    });
+    expect(html).toContain("Percent off chosen products");
+    expect(html).toContain("Blue mug");
+    expect(html).toContain("Deleted product");
+    expect(html).toContain('accessibilityLabel="Remove Blue mug"');
+    expect(html).toContain("Change products");
+    expect(html).not.toContain("Choose products");
+    // a percent for products, with its sign
+    expect(html).toMatch(/<s-text-field label="Percent off"[^>]*suffix="%"/);
+  });
+
+  it("offers to choose products when a product reward has none", () => {
+    const html = render({
+      initial: {
+        ...draft,
+        levels: [
+          {
+            threshold: "50",
+            kind: "product_amount",
+            value: "2.50",
+            products: [],
+          },
+        ],
+      },
+    });
+    expect(html).toContain("Choose products");
+    expect(html).not.toContain("Change products");
+    expect(html).toMatch(/<s-text-field label="Amount off"[^>]*prefix="USD"/);
+    expect(html).toContain("Taken off each unit of the chosen products.");
+  });
+
+  it("shows no product list for the other rewards", () => {
+    const html = render();
+    expect(html).not.toContain("Choose products");
+    expect(html).not.toContain("Change products");
+    expect(html).not.toContain("Taken off each unit");
+  });
+
+  it("puts a message about the products by the list, and the rest by the percent", () => {
+    const level = {
+      threshold: "50",
+      kind: "product_percent" as const,
+      value: "15",
+      products: [],
+    };
+    const products = render({
+      initial: { ...draft, levels: [level] },
+      errors: { "levels.0.products": "Choose at least one product" },
+    });
+    expect(products).toMatch(
+      /<s-text tone="critical">Choose at least one product/,
+    );
+    expect(products).not.toMatch(/<s-text-field[^>]*error=/);
+
+    const percent = render({
+      initial: { ...draft, levels: [{ ...level, value: "150" }] },
+      errors: { "levels.0.reward": "Percent must be from 0.01 to 100" },
+    });
+    expect(percent).toMatch(
+      /<s-text-field label="Percent off"[^>]*error="Percent must be from 0.01 to 100"/,
+    );
+    expect(percent).not.toContain('<s-text tone="critical">');
+  });
+
+  it("shows both problems of a product reward at once", () => {
+    const html = render({
+      initial: {
+        ...draft,
+        levels: [
+          {
+            threshold: "50",
+            kind: "product_percent",
+            value: "150",
+            products: [],
+          },
+        ],
+      },
+      errors: {
+        "levels.0.reward": "Percent must be from 0.01 to 100",
+        "levels.0.products": "Choose at least one product",
+      },
+    });
+    expect(html).toMatch(
+      /<s-text-field label="Percent off"[^>]*error="Percent must/,
+    );
+    expect(html).toContain("Choose at least one product");
+  });
+
+  it("says plainly when a chosen product is no longer in the store", () => {
+    const html = render({
+      initial: {
+        ...draft,
+        levels: [
+          {
+            threshold: "50",
+            kind: "product_percent",
+            value: "15",
+            products: [
+              {
+                id: "gid://shopify/Product/2",
+                title: "Deleted product",
+                deleted: true,
+              },
+              { id: "gid://shopify/Product/3", title: "Product 3" },
+            ],
+          },
+        ],
+      },
+    });
+    expect(html).toContain("it is no longer in your store");
+    expect(html).toContain("Product 3");
+    expect(html.match(/no longer in your store/g)).toHaveLength(1);
   });
 
   it("shows a message about the whole campaign above the form", () => {

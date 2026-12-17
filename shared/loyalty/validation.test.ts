@@ -213,6 +213,70 @@ describe("validateCampaign: levels", () => {
   });
 });
 
+describe("a product reward's two kinds of problem", () => {
+  const level = (reward: unknown) =>
+    campaign({
+      levels: [{ threshold: 100, reward: reward as Reward }],
+    });
+
+  it("reports a bad percent and missing products together, under separate keys", () => {
+    expect(
+      validateCampaign(
+        level({ kind: "product_percent", percent: 0, productIds: [] }),
+      ),
+    ).toEqual({
+      "levels.0.reward": "Percent must be from 0.01 to 100",
+      "levels.0.products": "Choose at least one product",
+    });
+    expect(
+      validateCampaign(
+        level({ kind: "product_amount", amountMinor: 0, productIds: [] }),
+      ),
+    ).toEqual({
+      "levels.0.reward": "Amount must be more than 0",
+      "levels.0.products": "Choose at least one product",
+    });
+  });
+
+  it("reports only the products when the percent is fine", () => {
+    expect(
+      validateCampaign(
+        level({ kind: "product_percent", percent: 500, productIds: [] }),
+      ),
+    ).toEqual({ "levels.0.products": "Choose at least one product" });
+  });
+
+  it("reports only the percent when the products are fine", () => {
+    expect(
+      validateCampaign(
+        level({
+          kind: "product_percent",
+          percent: 0,
+          productIds: ["gid://shopify/Product/1"],
+        }),
+      ),
+    ).toEqual({ "levels.0.reward": "Percent must be from 0.01 to 100" });
+  });
+
+  it("keeps order rewards on the reward key alone", () => {
+    expect(
+      validateCampaign(level({ kind: "order_percent", percent: 0 })),
+    ).toEqual({ "levels.0.reward": "Percent must be from 0.01 to 100" });
+    expect(validateCampaign(level(undefined))).toEqual({
+      "levels.0.reward": "Choose a reward",
+    });
+  });
+
+  it("still gives validateReward one message, the percent first", () => {
+    expect(
+      validateReward({ kind: "product_percent", percent: 0, productIds: [] }),
+    ).toBe("Percent must be from 0.01 to 100");
+    expect(
+      validateReward({ kind: "product_percent", percent: 500, productIds: [] }),
+    ).toBe("Choose at least one product");
+  });
+});
+
 describe("validateReward", () => {
   it("accepts free shipping with no value", () => {
     expect(validateReward({ kind: "free_shipping" })).toBeUndefined();

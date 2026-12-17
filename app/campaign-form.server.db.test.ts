@@ -38,9 +38,9 @@ function draft(overrides: Partial<CampaignDraft> = {}): CampaignDraft {
     name: "Winter",
     endDate: "2026-12-31",
     levels: [
-      { threshold: "50", kind: "order_percent", value: "7.5" },
-      { threshold: "100", kind: "order_amount", value: "12.50" },
-      { threshold: "200", kind: "free_shipping", value: "" },
+      { threshold: "50", kind: "order_percent", value: "7.5", products: [] },
+      { threshold: "100", kind: "order_amount", value: "12.50", products: [] },
+      { threshold: "200", kind: "free_shipping", value: "", products: [] },
     ],
     ...overrides,
   };
@@ -94,6 +94,91 @@ describe("saving a campaign from the form", () => {
     });
   });
 
+  it("saves product rewards by id, and shows them again", async () => {
+    const products = [
+      { id: "gid://shopify/Product/11", title: "Blue mug" },
+      { id: "gid://shopify/Product/12", title: "Red hat" },
+    ];
+    const { body } = await run(
+      post(
+        draft({
+          levels: [
+            { threshold: "50", kind: "product_percent", value: "15", products },
+            {
+              threshold: "100",
+              kind: "product_amount",
+              value: "2.50",
+              products: [products[0]!],
+            },
+          ],
+        }),
+      ),
+    );
+    expect(body).toEqual({ ok: true });
+
+    // Only the ids are stored; the titles are the browser's
+    expect((await onlyCampaign()).levels).toEqual([
+      {
+        threshold: 5_000,
+        reward: {
+          kind: "product_percent",
+          percent: 1_500,
+          productIds: ["gid://shopify/Product/11", "gid://shopify/Product/12"],
+        },
+      },
+      {
+        threshold: 10_000,
+        reward: {
+          kind: "product_amount",
+          amountMinor: 250,
+          productIds: ["gid://shopify/Product/11"],
+        },
+      },
+    ]);
+  });
+
+  it("answers 400 for a product reward with no products, or a bad id", async () => {
+    const none = await run(
+      post(
+        draft({
+          levels: [
+            {
+              threshold: "50",
+              kind: "product_percent",
+              value: "15",
+              products: [],
+            },
+          ],
+        }),
+      ),
+    );
+    expect(none.status).toBe(400);
+    expect(none.body).toEqual({
+      ok: false,
+      errors: { "levels.0.products": "Choose at least one product" },
+    });
+
+    const bad = await run(
+      post(
+        draft({
+          levels: [
+            {
+              threshold: "50",
+              kind: "product_percent",
+              value: "15",
+              products: [{ id: "gid://shopify/Order/5", title: "x" }],
+            },
+          ],
+        }),
+      ),
+    );
+    expect(bad.body).toEqual({
+      ok: false,
+      errors: { "levels.0.products": "A product is not valid" },
+    });
+    expect((await listCampaigns(shop)).campaigns).toHaveLength(0);
+  });
+
   it("reads a currency without minor units as whole numbers", async () => {
     vi.mocked(getShopInfo).mockResolvedValue({
       timeZone: "UTC",
@@ -102,7 +187,14 @@ describe("saving a campaign from the form", () => {
     await run(
       post(
         draft({
-          levels: [{ threshold: "5000", kind: "order_amount", value: "300" }],
+          levels: [
+            {
+              threshold: "5000",
+              kind: "order_amount",
+              value: "300",
+              products: [],
+            },
+          ],
         }),
       ),
     );
@@ -116,7 +208,7 @@ describe("saving a campaign from the form", () => {
       post(
         draft({
           name: "",
-          levels: [{ threshold: "x", kind: "", value: "" }],
+          levels: [{ threshold: "x", kind: "", value: "", products: [] }],
         }),
       ),
     );
@@ -162,7 +254,14 @@ describe("saving a campaign from the form", () => {
       post(
         draft({
           name: "Winter sale",
-          levels: [{ threshold: "75.50", kind: "order_percent", value: "10" }],
+          levels: [
+            {
+              threshold: "75.50",
+              kind: "order_percent",
+              value: "10",
+              products: [],
+            },
+          ],
         }),
       ),
       created.id,
