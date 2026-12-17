@@ -139,6 +139,20 @@ describe("getShopInfo's memory", () => {
     await expect(getShopInfo(shop, admin)).rejects.toBeInstanceOf(Response);
   });
 
+  it("falls back to the last answer when Shopify throttles or fails with a response", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const admin = {
+      graphql: vi
+        .fn()
+        .mockResolvedValueOnce({ json: async () => answer() })
+        .mockRejectedValue(new Response(null, { status: 503 })),
+    };
+    const first = await getShopInfo(shop, admin);
+    vi.advanceTimersByTime(minutes(11));
+    expect(await getShopInfo(shop, admin)).toEqual(first);
+    warn.mockRestore();
+  });
+
   it("still throws when there is no earlier answer to fall back on", async () => {
     const admin = adminReturning({ errors: [{ message: "Down" }] });
     await expect(getShopInfo(shop, admin)).rejects.toThrow("Down");

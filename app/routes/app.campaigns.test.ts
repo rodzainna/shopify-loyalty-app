@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Campaign } from "../../shared/loyalty/types";
 import { StoredDataError } from "../models/campaign-mapper";
 import { getCampaign } from "../models/campaigns.server";
+import { fetchProductNames } from "../product-names.server";
 import { authenticate } from "../shopify.server";
 import { getShopInfo } from "../shop.server";
 import { loader as editLoader } from "./app.campaigns.$id";
@@ -9,6 +10,7 @@ import { loader as newLoader } from "./app.campaigns.new";
 
 vi.mock("../shopify.server", () => ({ authenticate: { admin: vi.fn() } }));
 vi.mock("../shop.server", () => ({ getShopInfo: vi.fn() }));
+vi.mock("../product-names.server", () => ({ fetchProductNames: vi.fn() }));
 vi.mock("../models/campaigns.server", () => ({
   getCampaign: vi.fn(),
   createCampaign: vi.fn(),
@@ -87,7 +89,14 @@ describe("the edit campaign page", () => {
         endDate: "2026-12-31",
         stackRewards: true,
         shareProgress: false,
-        levels: [{ threshold: "50.00", kind: "order_amount", value: "12.50" }],
+        levels: [
+          {
+            threshold: "50.00",
+            kind: "order_amount",
+            value: "12.50",
+            products: [],
+          },
+        ],
       },
       saved: {
         measure: "spend",
@@ -105,7 +114,7 @@ describe("the edit campaign page", () => {
     await expect(load("nope")).rejects.toMatchObject({ status: 404 });
   });
 
-  it("explains that a campaign with product rewards cannot be edited yet", async () => {
+  it("shows the names of the chosen products, asking Shopify once for all of them", async () => {
     vi.mocked(getCampaign).mockResolvedValue({
       ...saved,
       levels: [
@@ -114,12 +123,53 @@ describe("the edit campaign page", () => {
           reward: {
             kind: "product_amount",
             amountMinor: 100,
-            productIds: ["gid://shopify/Product/1"],
+            productIds: ["gid://shopify/Product/1", "gid://shopify/Product/2"],
           },
         },
+        {
+          threshold: 2,
+          reward: {
+            kind: "product_percent",
+            percent: 500,
+            productIds: ["gid://shopify/Product/2"],
+          },
+        },
+        { threshold: 3, reward: { kind: "free_shipping" } },
       ],
     });
-    await expect(load("c1")).rejects.toMatchObject({ status: 422 });
+    vi.mocked(fetchProductNames).mockResolvedValue({
+      "gid://shopify/Product/1": "Blue mug",
+      "gid://shopify/Product/2": null,
+    });
+
+    const result = (await load("c1")) as {
+      initial: { levels: { products: { id: string; title: string }[] }[] };
+    };
+
+    expect(fetchProductNames).toHaveBeenCalledTimes(1);
+    expect(fetchProductNames).toHaveBeenCalledWith(expect.anything(), [
+      "gid://shopify/Product/1",
+      "gid://shopify/Product/2",
+      "gid://shopify/Product/2",
+    ]);
+    expect(result.initial.levels.map((l) => l.products)).toEqual([
+      [
+        { id: "gid://shopify/Product/1", title: "Blue mug" },
+        {
+          id: "gid://shopify/Product/2",
+          title: "Deleted product 2",
+          deleted: true,
+        },
+      ],
+      [
+        {
+          id: "gid://shopify/Product/2",
+          title: "Deleted product 2",
+          deleted: true,
+        },
+      ],
+      [],
+    ]);
   });
 
   it("sends a campaign it cannot read back to the list", async () => {

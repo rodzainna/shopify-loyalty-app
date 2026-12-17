@@ -21,7 +21,8 @@ const AMOUNT_MESSAGE = "Amount must be more than 0";
 const CHOOSE_REWARD_MESSAGE = "Choose a reward";
 const ON_OFF_MESSAGE = "Choose on or off";
 
-// Keyed by field: "name", "endDate", "levels", "levels.1.threshold", "levels.1.reward".
+// Keyed by field: "name", "endDate", "levels", "levels.1.threshold", "levels.1.reward",
+// "levels.1.products".
 // An empty object means the campaign is valid. Input from a form or the database
 // is not trusted to match the types, so nothing here throws on a bad shape.
 export type CampaignErrors = Record<string, string>;
@@ -63,28 +64,45 @@ function validateProducts(productIds: unknown): string | undefined {
   return undefined;
 }
 
+// What is wrong with a reward, split by where the merchant fixes it: the percent or
+// amount (or the choice of reward), and the chosen products. A product reward can
+// have both problems at once.
+function rewardProblems(reward: Reward | null | undefined): {
+  value?: string;
+  products?: string;
+} {
+  if (!reward || typeof reward !== "object") {
+    return { value: CHOOSE_REWARD_MESSAGE };
+  }
+  switch (reward.kind) {
+    case "free_shipping":
+      return {};
+    case "order_percent":
+      return isPercent(reward.percent) ? {} : { value: PERCENT_MESSAGE };
+    case "order_amount":
+      return isAmount(reward.amountMinor) ? {} : { value: AMOUNT_MESSAGE };
+    case "product_percent":
+      return {
+        value: isPercent(reward.percent) ? undefined : PERCENT_MESSAGE,
+        products: validateProducts(reward.productIds),
+      };
+    case "product_amount":
+      return {
+        value: isAmount(reward.amountMinor) ? undefined : AMOUNT_MESSAGE,
+        products: validateProducts(reward.productIds),
+      };
+    default:
+      // Data from a form or the database is not trusted to match the type
+      return { value: CHOOSE_REWARD_MESSAGE };
+  }
+}
+
 // Returns a message, or nothing when the reward is fine
 export function validateReward(
   reward: Reward | null | undefined,
 ): string | undefined {
-  if (!reward || typeof reward !== "object") return CHOOSE_REWARD_MESSAGE;
-  switch (reward.kind) {
-    case "free_shipping":
-      return undefined;
-    case "order_percent":
-      return isPercent(reward.percent) ? undefined : PERCENT_MESSAGE;
-    case "order_amount":
-      return isAmount(reward.amountMinor) ? undefined : AMOUNT_MESSAGE;
-    case "product_percent":
-      if (!isPercent(reward.percent)) return PERCENT_MESSAGE;
-      return validateProducts(reward.productIds);
-    case "product_amount":
-      if (!isAmount(reward.amountMinor)) return AMOUNT_MESSAGE;
-      return validateProducts(reward.productIds);
-    default:
-      // Data from a form or the database is not trusted to match the type
-      return CHOOSE_REWARD_MESSAGE;
-  }
+  const { value, products } = rewardProblems(reward);
+  return value ?? products;
 }
 
 // Checked trimmed: the caller saves the trimmed name too
@@ -137,8 +155,10 @@ function validateLevels(value: unknown): CampaignErrors {
       lastValid = threshold;
     }
 
-    const rewardError = validateReward(level?.reward);
-    if (rewardError) errors[`levels.${index}.reward`] = rewardError;
+    // "reward" is the choice of reward or its percent or amount; "products" the list
+    const { value, products } = rewardProblems(level?.reward);
+    if (value) errors[`levels.${index}.reward`] = value;
+    if (products) errors[`levels.${index}.products`] = products;
   }
   return errors;
 }

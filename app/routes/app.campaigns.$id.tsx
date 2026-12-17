@@ -9,10 +9,8 @@ import { formContext, saveCampaignFromRequest } from "../campaign-form.server";
 import { CampaignForm } from "../components/campaign-form";
 import { getCampaign } from "../models/campaigns.server";
 import { StoredDataError } from "../models/campaign-mapper";
-import {
-  draftFromCampaign,
-  UnsupportedRewardError,
-} from "../utils/campaign-form";
+import { fetchProductNames } from "../product-names.server";
+import { draftFromCampaign } from "../utils/campaign-form";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const context = await formContext(request);
@@ -28,21 +26,13 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   }
   if (!campaign) throw new Response("Campaign not found", { status: 404 });
 
-  let initial;
-  try {
-    initial = draftFromCampaign(campaign, context.currencyDigits);
-  } catch (error) {
-    if (error instanceof UnsupportedRewardError) {
-      throw new Response(
-        "This campaign has a reward that cannot be edited here yet.",
-        { status: 422 },
-      );
-    }
-    throw error;
-  }
+  const productIds = campaign.levels.flatMap(({ reward }) =>
+    "productIds" in reward ? reward.productIds : [],
+  );
+  const names = await fetchProductNames(context.admin, productIds);
 
   return {
-    initial,
+    initial: draftFromCampaign(campaign, context.currencyDigits, names),
     saved: {
       measure: campaign.measure,
       startDate: campaign.startDate,

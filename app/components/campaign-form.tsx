@@ -6,23 +6,33 @@ import { MEASURES } from "../../shared/loyalty/types";
 import type { Campaign, Measure } from "../../shared/loyalty/types";
 import type { FormResult } from "../campaign-form.server";
 import {
+  deletedProductErrors,
   emptyLevel,
+  isAmountKind,
+  isPercentKind,
+  isProductKind,
   recalculatesProgress,
   REWARD_KINDS,
   thresholdMessage,
   withMeasure,
+  withoutProduct,
+  withPickedProducts,
   withRewardKind,
 } from "../utils/campaign-form";
 import type {
   CampaignDraft,
   LevelDraft,
+  ProductDraft,
   RewardKind,
 } from "../utils/campaign-form";
 import { currencyDigits, measureLabel } from "../utils/campaign-labels";
+import { pickProducts } from "../utils/product-picker";
 
 const REWARD_LABELS: Record<RewardKind, string> = {
   order_percent: "Percent off the order",
   order_amount: "Amount off the order",
+  product_percent: "Percent off chosen products",
+  product_amount: "Amount off chosen products",
   free_shipping: "Free shipping",
 };
 
@@ -45,6 +55,8 @@ function LevelFields({
   canRemove,
   onChange,
   onRemove,
+  onPickProducts,
+  onPicked,
 }: {
   index: number;
   level: LevelDraft;
@@ -54,10 +66,15 @@ function LevelFields({
   canRemove: boolean;
   onChange: (level: LevelDraft) => void;
   onRemove: () => void;
+  onPickProducts: (current: ProductDraft[]) => Promise<ProductDraft[] | null>;
+  // The picker answers later; the form applies it to the draft as it is by then
+  onPicked: (picked: ProductDraft[]) => void;
 }) {
   const key = `levels.${index}`;
-  // "Choose a reward" belongs to the kind; any other reward message to the value
+  // "Choose a reward" belongs to the kind, the other reward messages to the percent
+  // or amount, and a message about the chosen products to the product list
   const rewardError = errors[`${key}.reward`];
+  const productsError = errors[`${key}.products`];
   return (
     <s-box
       padding="base"
@@ -100,19 +117,64 @@ function LevelFields({
             </s-option>
           ))}
         </s-select>
-        {(level.kind === "order_percent" || level.kind === "order_amount") && (
+        {(isPercentKind(level.kind) || isAmountKind(level.kind)) && (
           <s-text-field
-            label={
-              level.kind === "order_percent" ? "Percent off" : "Amount off"
+            label={isPercentKind(level.kind) ? "Percent off" : "Amount off"}
+            details={
+              level.kind === "product_amount"
+                ? "Taken off each unit of the chosen products."
+                : undefined
             }
-            prefix={level.kind === "order_amount" ? currencyCode : undefined}
-            suffix={level.kind === "order_percent" ? "%" : undefined}
+            prefix={isAmountKind(level.kind) ? currencyCode : undefined}
+            suffix={isPercentKind(level.kind) ? "%" : undefined}
             value={level.value}
             error={rewardError}
             onInput={(event) =>
               onChange({ ...level, value: event.currentTarget.value })
             }
           />
+        )}
+        {isProductKind(level.kind) && (
+          <s-stack gap="small-200">
+            <s-text>Products</s-text>
+            {level.products.map((product) => (
+              <s-stack
+                key={product.id}
+                direction="inline"
+                alignItems="center"
+                justifyContent="space-between"
+              >
+                {product.deleted ? (
+                  <s-text tone="critical">
+                    {`${product.title}: it is no longer in your store`}
+                  </s-text>
+                ) : (
+                  <s-text>{product.title}</s-text>
+                )}
+                <s-button
+                  variant="tertiary"
+                  tone="critical"
+                  accessibilityLabel={`Remove ${product.title}`}
+                  onClick={() => onChange(withoutProduct(level, product.id))}
+                >
+                  Remove
+                </s-button>
+              </s-stack>
+            ))}
+            {productsError && <s-text tone="critical">{productsError}</s-text>}
+            <s-stack direction="inline">
+              <s-button
+                onClick={async () => {
+                  const picked = await onPickProducts(level.products);
+                  if (picked) onPicked(picked);
+                }}
+              >
+                {level.products.length > 0
+                  ? "Change products"
+                  : "Choose products"}
+              </s-button>
+            </s-stack>
+          </s-stack>
         )}
         {canRemove && (
           <s-stack direction="inline">
@@ -142,6 +204,7 @@ export function CampaignFormView({
   errors: serverErrors,
   saving,
   onSave,
+  onPickProducts,
 }: {
   heading: string;
   initial: CampaignDraft;
@@ -152,13 +215,16 @@ export function CampaignFormView({
   errors: Errors;
   saving: boolean;
   onSave: (draft: CampaignDraft) => void;
+  onPickProducts: (current: ProductDraft[]) => Promise<ProductDraft[] | null>;
 }) {
   const [draft, setDraft] = useState(initial);
   // The messages belong to the draft that was sent. Once the merchant changes
   // anything they could point at the wrong field (a removed level moves the others
   // up), so they go until the next save.
   const [edited, setEdited] = useState(false);
-  const errors: Errors = edited ? {} : serverErrors;
+  // Problems found here, before anything is sent
+  const [blocked, setBlocked] = useState<Errors>({});
+  const errors: Errors = edited ? {} : { ...serverErrors, ...blocked };
 
   const edit = (change: (current: CampaignDraft) => CampaignDraft) => {
     setEdited(true);
@@ -166,10 +232,14 @@ export function CampaignFormView({
   };
   const update = (changes: Partial<CampaignDraft>) =>
     edit((current) => ({ ...current, ...changes }));
-  const setLevel = (index: number, level: LevelDraft) =>
-    update({
-      levels: draft.levels.map((old, i) => (i === index ? level : old)),
-    });
+  const changeLevel = (
+    index: number,
+    change: (level: LevelDraft) => LevelDraft,
+  ) =>
+    edit((current) => ({
+      ...current,
+      levels: current.levels.map((old, i) => (i === index ? change(old) : old)),
+    }));
 
   return (
     <s-page heading={heading}>
@@ -182,7 +252,9 @@ export function CampaignFormView({
         loading={saving}
         onClick={() => {
           setEdited(false);
-          onSave(draft);
+          const found = deletedProductErrors(draft);
+          setBlocked(found);
+          if (Object.keys(found).length === 0) onSave(draft);
         }}
       >
         Save
@@ -290,9 +362,13 @@ export function CampaignFormView({
               currencyCode={currencyCode}
               errors={errors}
               canRemove={draft.levels.length > 1}
-              onChange={(next) => setLevel(index, next)}
+              onChange={(next) => changeLevel(index, () => next)}
               onRemove={() =>
                 update({ levels: draft.levels.filter((_, i) => i !== index) })
+              }
+              onPickProducts={onPickProducts}
+              onPicked={(picked) =>
+                changeLevel(index, (old) => withPickedProducts(old, picked))
               }
             />
           ))}
@@ -343,6 +419,16 @@ export function CampaignForm(props: {
       onSave={(draft) =>
         fetcher.submit({ draft: JSON.stringify(draft) }, { method: "post" })
       }
+      onPickProducts={async (current) => {
+        try {
+          return await pickProducts(shopify, current);
+        } catch {
+          shopify.toast.show("Could not open the product picker", {
+            isError: true,
+          });
+          return null;
+        }
+      }}
     />
   );
 }

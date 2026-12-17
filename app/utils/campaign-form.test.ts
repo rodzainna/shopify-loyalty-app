@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Campaign } from "../../shared/loyalty/types";
 import { hasErrors, validateCampaign } from "../../shared/loyalty/validation";
 import {
+  deletedProductErrors,
   draftFromCampaign,
   emptyDraft,
   formatDecimal,
@@ -10,18 +11,21 @@ import {
   readDraft,
   recalculatesProgress,
   thresholdMessage,
-  UnsupportedRewardError,
   withMeasure,
+  withoutProduct,
+  withPickedProducts,
   withRewardKind,
 } from "./campaign-form";
-import type { CampaignDraft } from "./campaign-form";
+import type { CampaignDraft, LevelDraft } from "./campaign-form";
 
 function draft(overrides: Partial<CampaignDraft> = {}): CampaignDraft {
   return {
     ...emptyDraft("2026-12-10"),
     name: "Winter",
     endDate: "2026-12-31",
-    levels: [{ threshold: "50", kind: "order_percent", value: "7.5" }],
+    levels: [
+      { threshold: "50", kind: "order_percent", value: "7.5", products: [] },
+    ],
     ...overrides,
   };
 }
@@ -29,8 +33,8 @@ function draft(overrides: Partial<CampaignDraft> = {}): CampaignDraft {
 describe("withMeasure", () => {
   const base = draft({
     levels: [
-      { threshold: "50.00", kind: "order_percent", value: "7.5" },
-      { threshold: "100.00", kind: "free_shipping", value: "" },
+      { threshold: "50.00", kind: "order_percent", value: "7.5", products: [] },
+      { threshold: "100.00", kind: "free_shipping", value: "", products: [] },
     ],
   });
 
@@ -51,7 +55,9 @@ describe("withMeasure", () => {
   it("keeps the thresholds between two counts", () => {
     const orders = draft({
       measure: "orders",
-      levels: [{ threshold: "5", kind: "free_shipping", value: "" }],
+      levels: [
+        { threshold: "5", kind: "free_shipping", value: "", products: [] },
+      ],
     });
     expect(withMeasure(orders, "items").levels[0]?.threshold).toBe("5");
     expect(withMeasure(orders, "cart_items").levels[0]?.threshold).toBe("5");
@@ -59,6 +65,88 @@ describe("withMeasure", () => {
 
   it("keeps the thresholds when the measure does not change", () => {
     expect(withMeasure(base, "spend")).toEqual(base);
+  });
+});
+
+describe("choosing products", () => {
+  const mug = { id: "gid://shopify/Product/1", title: "Blue mug" };
+  const hat = { id: "gid://shopify/Product/2", title: "Red hat" };
+  const level: LevelDraft = {
+    threshold: "50",
+    kind: "product_percent",
+    value: "5",
+    products: [mug],
+  };
+
+  it("takes the picker's answer as the whole new list", () => {
+    expect(withPickedProducts(level, [hat, mug]).products).toEqual([hat, mug]);
+    expect(withPickedProducts(level, []).products).toEqual([]);
+  });
+
+  it("leaves the rest of the level alone", () => {
+    expect(withPickedProducts(level, [hat])).toEqual({
+      ...level,
+      products: [hat],
+    });
+  });
+
+  it("ignores a product answered twice", () => {
+    expect(withPickedProducts(level, [hat, hat, mug]).products).toEqual([
+      hat,
+      mug,
+    ]);
+  });
+
+  it("never holds more than the limit", () => {
+    const many = Array.from({ length: 25 }, (_, i) => ({
+      id: `gid://shopify/Product/${i + 1}`,
+      title: `Product ${i + 1}`,
+    }));
+    const picked = withPickedProducts(level, many).products;
+    expect(picked).toHaveLength(20);
+    expect(picked.at(-1)?.id).toBe("gid://shopify/Product/20");
+  });
+
+  it("removes one product by id", () => {
+    const two = { ...level, products: [mug, hat] };
+    expect(withoutProduct(two, mug.id).products).toEqual([hat]);
+    expect(withoutProduct(two, "gid://shopify/Product/99").products).toEqual([
+      mug,
+      hat,
+    ]);
+  });
+});
+
+describe("deletedProductErrors", () => {
+  const live = { id: "gid://shopify/Product/1", title: "Blue mug" };
+  const gone = {
+    id: "gid://shopify/Product/2",
+    title: "Deleted product 2",
+    deleted: true,
+  };
+  const level = (products: LevelDraft["products"]): LevelDraft => ({
+    threshold: "5",
+    kind: "product_percent",
+    value: "10",
+    products,
+  });
+
+  it("asks for the deleted products to go, by the level that holds them", () => {
+    expect(
+      deletedProductErrors(
+        draft({ levels: [level([live]), level([live, gone]), level([gone])] }),
+      ),
+    ).toEqual({
+      "levels.1.products": "Remove the deleted products to save this campaign",
+      "levels.2.products": "Remove the deleted products to save this campaign",
+    });
+  });
+
+  it("has nothing to say when every product is in the store", () => {
+    expect(deletedProductErrors(draft({ levels: [level([live])] }))).toEqual(
+      {},
+    );
+    expect(deletedProductErrors(draft())).toEqual({});
   });
 });
 
@@ -87,23 +175,46 @@ describe("thresholdMessage", () => {
 });
 
 describe("withRewardKind", () => {
-  const level = {
+  const level: LevelDraft = {
     threshold: "50",
     kind: "order_percent",
     value: "7.5",
-  } as const;
+    products: [],
+  };
+  const product = { id: "gid://shopify/Product/1", title: "Blue mug" };
 
   it("clears the value when the reward changes, keeping the threshold", () => {
     expect(withRewardKind(level, "order_amount")).toEqual({
       threshold: "50",
       kind: "order_amount",
       value: "",
+      products: [],
     });
     expect(withRewardKind(level, "")).toEqual({
       threshold: "50",
       kind: "",
       value: "",
+      products: [],
     });
+  });
+
+  it("keeps the products between the two product rewards, and drops them otherwise", () => {
+    const chosen: LevelDraft = {
+      threshold: "50",
+      kind: "product_percent",
+      value: "5",
+      products: [product],
+    };
+    expect(withRewardKind(chosen, "product_amount")).toEqual({
+      threshold: "50",
+      kind: "product_amount",
+      value: "",
+      products: [product],
+    });
+    expect(withRewardKind(chosen, "order_percent").products).toEqual([]);
+    expect(withRewardKind(chosen, "free_shipping").products).toEqual([]);
+    expect(withRewardKind(chosen, "").products).toEqual([]);
+    expect(withRewardKind(level, "product_percent").products).toEqual([]);
   });
 
   it("keeps what was typed when the same reward is picked again", () => {
@@ -173,10 +284,91 @@ describe("inputFromDraft", () => {
     expect(validateCampaign(input)).toEqual({});
   });
 
+  it("builds product rewards with the chosen ids", () => {
+    const products = [
+      { id: "gid://shopify/Product/1", title: "Blue mug" },
+      { id: "gid://shopify/Product/2", title: "Red hat" },
+    ];
+    const input = inputFromDraft(
+      draft({
+        levels: [
+          { threshold: "50", kind: "product_percent", value: "15", products },
+          { threshold: "100", kind: "product_amount", value: "2.50", products },
+        ],
+      }),
+      2,
+    );
+    expect(input.levels).toEqual([
+      {
+        threshold: 5_000,
+        reward: {
+          kind: "product_percent",
+          percent: 1_500,
+          productIds: ["gid://shopify/Product/1", "gid://shopify/Product/2"],
+        },
+      },
+      {
+        threshold: 10_000,
+        reward: {
+          kind: "product_amount",
+          amountMinor: 250,
+          productIds: ["gid://shopify/Product/1", "gid://shopify/Product/2"],
+        },
+      },
+    ]);
+    expect(validateCampaign(input)).toEqual({});
+  });
+
+  it("reads a product amount in the shop's minor digits", () => {
+    const products = [{ id: "gid://shopify/Product/1", title: "Blue mug" }];
+    const input = (digits: number) =>
+      inputFromDraft(
+        draft({
+          levels: [
+            {
+              threshold: "5000",
+              kind: "product_amount",
+              value: "300",
+              products,
+            },
+          ],
+        }),
+        digits,
+      ).levels[0]?.reward;
+    expect(input(0)).toMatchObject({ amountMinor: 300 });
+    expect(input(3)).toMatchObject({ amountMinor: 300_000 });
+  });
+
+  it("asks for products on a product reward that has none", () => {
+    const errors = validateCampaign(
+      inputFromDraft(
+        draft({
+          levels: [
+            {
+              threshold: "50",
+              kind: "product_percent",
+              value: "15",
+              products: [],
+            },
+          ],
+        }),
+        2,
+      ),
+    );
+    expect(errors["levels.0.products"]).toBe("Choose at least one product");
+  });
+
   it("reads a spend threshold and an amount in the shop's minor digits", () => {
     const withYen = inputFromDraft(
       draft({
-        levels: [{ threshold: "5000", kind: "order_amount", value: "300" }],
+        levels: [
+          {
+            threshold: "5000",
+            kind: "order_amount",
+            value: "300",
+            products: [],
+          },
+        ],
       }),
       0,
     );
@@ -186,7 +378,9 @@ describe("inputFromDraft", () => {
     });
     const withDinar = inputFromDraft(
       draft({
-        levels: [{ threshold: "5", kind: "order_amount", value: "1.5" }],
+        levels: [
+          { threshold: "5", kind: "order_amount", value: "1.5", products: [] },
+        ],
       }),
       3,
     );
@@ -200,7 +394,9 @@ describe("inputFromDraft", () => {
     const input = inputFromDraft(
       draft({
         measure: "orders",
-        levels: [{ threshold: "3", kind: "free_shipping", value: "" }],
+        levels: [
+          { threshold: "3", kind: "free_shipping", value: "", products: [] },
+        ],
       }),
       2,
     );
@@ -212,7 +408,9 @@ describe("inputFromDraft", () => {
     const bad = inputFromDraft(
       draft({
         measure: "orders",
-        levels: [{ threshold: "3.5", kind: "free_shipping", value: "" }],
+        levels: [
+          { threshold: "3.5", kind: "free_shipping", value: "", products: [] },
+        ],
       }),
       2,
     );
@@ -240,9 +438,14 @@ describe("inputFromDraft", () => {
           name: " ",
           endDate: "",
           levels: [
-            { threshold: "abc", kind: "order_percent", value: "150" },
-            { threshold: "10", kind: "", value: "" },
-            { threshold: "20", kind: "order_amount", value: "0" },
+            {
+              threshold: "abc",
+              kind: "order_percent",
+              value: "150",
+              products: [],
+            },
+            { threshold: "10", kind: "", value: "", products: [] },
+            { threshold: "20", kind: "order_amount", value: "0", products: [] },
           ],
         }),
         2,
@@ -286,9 +489,14 @@ const saved: Campaign = {
 describe("draftFromCampaign", () => {
   it("writes each reward the way the merchant types it", () => {
     expect(draftFromCampaign(saved, 2).levels).toEqual([
-      { threshold: "50.00", kind: "order_percent", value: "7.5" },
-      { threshold: "100.00", kind: "order_amount", value: "12.50" },
-      { threshold: "200.00", kind: "free_shipping", value: "" },
+      { threshold: "50.00", kind: "order_percent", value: "7.5", products: [] },
+      {
+        threshold: "100.00",
+        kind: "order_amount",
+        value: "12.50",
+        products: [],
+      },
+      { threshold: "200.00", kind: "free_shipping", value: "", products: [] },
     ]);
   });
 
@@ -312,23 +520,58 @@ describe("draftFromCampaign", () => {
     }
   });
 
-  it("does not guess at a reward it cannot edit yet", () => {
+  it("shows product rewards with the names Shopify gave", () => {
     const withProducts: Campaign = {
       ...saved,
       levels: [
         {
-          threshold: 1,
+          threshold: 5_000,
           reward: {
             kind: "product_percent",
             percent: 500,
-            productIds: ["gid://shopify/Product/1"],
+            productIds: ["gid://shopify/Product/1", "gid://shopify/Product/2"],
+          },
+        },
+        {
+          threshold: 9_000,
+          reward: {
+            kind: "product_amount",
+            amountMinor: 250,
+            productIds: ["gid://shopify/Product/3"],
           },
         },
       ],
     };
-    expect(() => draftFromCampaign(withProducts, 2)).toThrow(
-      UnsupportedRewardError,
-    );
+    const names = {
+      "gid://shopify/Product/1": "Blue mug",
+      "gid://shopify/Product/2": null,
+    };
+    expect(draftFromCampaign(withProducts, 2, names).levels).toEqual([
+      {
+        threshold: "50.00",
+        kind: "product_percent",
+        value: "5",
+        products: [
+          { id: "gid://shopify/Product/1", title: "Blue mug" },
+          {
+            id: "gid://shopify/Product/2",
+            title: "Deleted product 2",
+            deleted: true,
+          },
+        ],
+      },
+      {
+        threshold: "90.00",
+        kind: "product_amount",
+        value: "2.50",
+        // the lookup did not answer for this one
+        products: [{ id: "gid://shopify/Product/3", title: "Product 3" }],
+      },
+    ]);
+    // and saves back the same ids
+    expect(
+      inputFromDraft(draftFromCampaign(withProducts, 2, names), 2).levels,
+    ).toEqual(withProducts.levels);
   });
 });
 
@@ -354,7 +597,7 @@ describe("readDraft", () => {
       "a level with a number as its threshold",
       JSON.stringify({
         ...draft(),
-        levels: [{ threshold: 5, kind: "", value: "" }],
+        levels: [{ threshold: 5, kind: "", value: "", products: [] }],
       }),
     ],
     ["a name that is not text", JSON.stringify({ ...draft(), name: 5 })],
@@ -376,13 +619,93 @@ describe("readDraft", () => {
 
   it("keeps a draft with a reward kind it does not know, as no reward", () => {
     const sent = draft({
-      levels: [{ threshold: "5", kind: "order_percent", value: "1" }],
+      levels: [
+        { threshold: "5", kind: "order_percent", value: "1", products: [] },
+      ],
     });
     const text = JSON.stringify({
       ...sent,
-      levels: [{ threshold: "5", kind: "product_percent", value: "1" }],
+      levels: [
+        { threshold: "5", kind: "buy_one_get_one", value: "1", products: [] },
+      ],
     });
     expect(readDraft(text)?.levels[0]?.kind).toBe("");
+  });
+
+  it("reads the products of a level", () => {
+    const sent = draft({
+      levels: [
+        {
+          threshold: "5",
+          kind: "product_percent",
+          value: "10",
+          products: [{ id: "gid://shopify/Product/1", title: "Blue mug" }],
+        },
+      ],
+    });
+    expect(readDraft(JSON.stringify(sent))).toEqual(sent);
+  });
+
+  it("reads a level with no products as having none", () => {
+    const text = JSON.stringify({
+      ...draft(),
+      levels: [{ threshold: "5", kind: "free_shipping", value: "" }],
+    });
+    expect(readDraft(text)?.levels[0]?.products).toEqual([]);
+  });
+
+  it.each([
+    ["products that are not a list", "x"],
+    ["a product that is not an object", [1]],
+    ["a product without an id", [{ title: "a" }]],
+    ["a product id that is not text", [{ id: 5, title: "a" }]],
+    [
+      "far too many products",
+      Array.from({ length: 30 }, (_, i) => ({
+        id: `gid://shopify/Product/${i + 1}`,
+        title: "a",
+      })),
+    ],
+  ])("refuses a level with %s", (_name, products) => {
+    const text = JSON.stringify({
+      ...draft(),
+      levels: [
+        { threshold: "5", kind: "product_percent", value: "1", products },
+      ],
+    });
+    expect(readDraft(text)).toBeNull();
+  });
+
+  it("lets one product more than the limit through, for the validation to refuse", () => {
+    const products = Array.from({ length: 21 }, (_, i) => ({
+      id: `gid://shopify/Product/${i + 1}`,
+      title: "a",
+    }));
+    const text = JSON.stringify({
+      ...draft(),
+      levels: [
+        { threshold: "5", kind: "product_percent", value: "1", products },
+      ],
+    });
+    const errors = validateCampaign(inputFromDraft(readDraft(text)!, 2));
+    expect(errors["levels.0.products"]).toBe("Choose at most 20 products");
+  });
+
+  it("keeps only an id and a title of each product", () => {
+    const text = JSON.stringify({
+      ...draft(),
+      levels: [
+        {
+          threshold: "5",
+          kind: "product_percent",
+          value: "1",
+          products: [{ id: "gid://shopify/Product/1", title: "a", price: 5 }],
+        },
+      ],
+    });
+    expect(readDraft(text)?.levels[0]?.products).toEqual([
+      { id: "gid://shopify/Product/1", title: "a" },
+    ]);
   });
 
   it("ignores extra fields", () => {
