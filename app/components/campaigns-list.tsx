@@ -29,6 +29,18 @@ function ArchiveButton({ id, name }: { id: string; name: string }) {
   );
 }
 
+function EditButton({ id, name }: { id: string; name: string }) {
+  return (
+    <s-button
+      variant="tertiary"
+      href={`/app/campaigns/${id}`}
+      accessibilityLabel={`Edit ${name}`}
+    >
+      Edit
+    </s-button>
+  );
+}
+
 function ArchiveDialog({
   id,
   name,
@@ -84,6 +96,13 @@ export function CampaignsList({
 }) {
   return (
     <>
+      <s-button
+        slot="primary-action"
+        variant="primary"
+        href="/app/campaigns/new"
+      >
+        Create campaign
+      </s-button>
       {broken.length > 0 && (
         <s-banner tone="critical" heading="Some campaigns need repair">
           The app cannot read the saved data of the campaigns marked Needs
@@ -115,6 +134,7 @@ export function CampaignsList({
                   <s-table-cell>{row.window}</s-table-cell>
                   <s-table-cell>{row.levels}</s-table-cell>
                   <s-table-cell>
+                    <EditButton id={row.id} name={row.name} />
                     <ArchiveButton id={row.id} name={row.name} />
                   </s-table-cell>
                 </s-table-row>
@@ -142,6 +162,7 @@ export function CampaignsList({
             A campaign rewards customers who reach a goal, such as spending a
             set amount in a month. Campaigns you create will be listed here.
           </s-paragraph>
+          <s-button href="/app/campaigns/new">Create campaign</s-button>
         </s-section>
       )}
 

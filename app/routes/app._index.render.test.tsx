@@ -65,6 +65,26 @@ describe("the Campaigns page", () => {
     expect(html).not.toContain("<s-table");
   });
 
+  it("links to the new campaign form from the page and the empty list", () => {
+    const withRows = render({ rows: [row], broken: [], settings });
+    expect(withRows).toMatch(
+      /<s-button[^>]*slot="primary-action"[^>]*href="\/app\/campaigns\/new"[^>]*>Create campaign/,
+    );
+    const empty = render({ rows: [], broken: [], settings });
+    expect(empty.match(/href="\/app\/campaigns\/new"/g)).toHaveLength(2);
+  });
+
+  it("links each campaign to its edit form, but not a broken one", () => {
+    const html = render({
+      rows: [row],
+      broken: [{ id: "bad", name: "Old" }],
+      settings,
+    });
+    expect(html).toContain('href="/app/campaigns/c1"');
+    expect(html).toContain('accessibilityLabel="Edit Winter"');
+    expect(html).not.toContain('href="/app/campaigns/bad"');
+  });
+
   it("marks a broken campaign as needing repair, and can archive it", () => {
     const html = render({
       rows: [],
@@ -150,7 +170,9 @@ describe("the archive dialogs", () => {
         onArchive={() => {}}
       />,
     );
-  const primary = /<s-button[^>]*slot="primary-action"[^>]*>/;
+  // The dialog's confirm button, not the page's "Create campaign"
+  const primary =
+    /<s-button[^>]*slot="primary-action"[^>]*command="--hide"[^>]*>/;
 
   it("can be confirmed when no archive is running", () => {
     expect(list(false).match(primary)?.[0]).not.toContain("disabled");

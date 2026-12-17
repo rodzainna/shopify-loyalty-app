@@ -51,8 +51,22 @@ export function formatPercent(hundredths: number): string {
   return String(Number((hundredths / 100).toFixed(2)));
 }
 
-// Whole minor units to money. The number of minor digits comes from the currency
-// (yen has none, dinar has three), not from an assumed 100.
+// How many digits follow the decimal point in a currency (yen has none, dinar has
+// three), as the ISO 4217 table in Intl knows it. A code Intl rejects gets two.
+export function currencyDigits(currencyCode: string): number {
+  try {
+    const format = new Intl.NumberFormat("en", {
+      style: "currency",
+      currency: currencyCode,
+    });
+    return format.resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {
+    return 2;
+  }
+}
+
+// Whole minor units to money. The number of minor digits comes from the currency,
+// not from an assumed 100.
 export function moneyFormatter(
   currencyCode: string,
   locale: string = DEFAULT_LOCALE,
@@ -62,7 +76,7 @@ export function moneyFormatter(
       style: "currency",
       currency: currencyCode,
     });
-    const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+    const digits = currencyDigits(currencyCode);
     return (minor) => format.format(minor / 10 ** digits);
   } catch {
     // Intl refuses a code that is not three letters; the digits are unknown, so assume 100

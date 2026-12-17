@@ -15,6 +15,7 @@ import type { CampaignInput, Level, Reward } from "./types";
 // No leading zeros, so "1" and "01" cannot pass as two products
 const PRODUCT_ID = /^gid:\/\/shopify\/Product\/[1-9]\d*$/;
 
+export const THRESHOLD_MESSAGE = "Enter a whole number above 0";
 const PERCENT_MESSAGE = "Percent must be from 0.01 to 100";
 const AMOUNT_MESSAGE = "Amount must be more than 0";
 const CHOOSE_REWARD_MESSAGE = "Choose a reward";
@@ -128,7 +129,7 @@ function validateLevels(value: unknown): CampaignErrors {
   for (const [index, level] of levels.entries()) {
     const threshold = level?.threshold;
     if (!isThreshold(threshold)) {
-      errors[`levels.${index}.threshold`] = "Enter a whole number above 0";
+      errors[`levels.${index}.threshold`] = THRESHOLD_MESSAGE;
     } else if (lastValid !== undefined && threshold <= lastValid) {
       errors[`levels.${index}.threshold`] =
         "Must be higher than the level before";
