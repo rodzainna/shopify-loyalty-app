@@ -1,0 +1,162 @@
+import { renderToString } from "react-dom/server";
+import { createRoutesStub } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+import type { CampaignRow } from "../utils/campaign-labels";
+import { CampaignsList } from "../components/campaigns-list";
+import Campaigns from "./app._index";
+
+// Renders the page on the server with sample loader data, so a crash or a missing
+// piece of text shows up without the Shopify admin. The browser-only parts (modal
+// opening, toasts) are checked on the dev store.
+
+vi.mock("../shopify.server", () => ({ authenticate: { admin: vi.fn() } }));
+vi.mock("../shop.server", () => ({ getShopInfo: vi.fn() }));
+vi.mock("../models/campaigns.server", () => ({}));
+vi.mock("@shopify/app-bridge-react", () => ({
+  useAppBridge: () => ({ toast: { show: vi.fn() } }),
+}));
+
+const row: CampaignRow = {
+  id: "c1",
+  name: "Winter",
+  measure: "Amount spent",
+  window: "Dec 10, 2026 – Dec 31, 2026",
+  status: "running",
+  levels: "2 levels · top reward: Free shipping",
+};
+
+function render(loaderData: {
+  rows: CampaignRow[];
+  broken: { id: string; name: string }[];
+  settings: { percentStacking: "add_up" | "multiply" };
+}) {
+  const Stub = createRoutesStub([{ path: "/", Component: Campaigns }]);
+  return renderToString(
+    <Stub
+      initialEntries={["/"]}
+      hydrationData={{ loaderData: { "0": loaderData } }}
+    />,
+  );
+}
+
+const settings = { percentStacking: "add_up" as const };
+
+describe("the Campaigns page", () => {
+  it("shows a table row for each campaign", () => {
+    const html = render({
+      rows: [row, { ...row, id: "c2", name: "Spring", status: "ended" }],
+      broken: [],
+      settings,
+    });
+    expect(html).toContain("Winter");
+    expect(html).toContain("Spring");
+    expect(html).toContain("Amount spent");
+    expect(html).toContain("Dec 10, 2026 – Dec 31, 2026");
+    expect(html).toContain("2 levels · top reward: Free shipping");
+    expect(html).toContain("Running");
+    expect(html).toContain("Ended");
+    expect(html).not.toContain("No campaigns yet");
+  });
+
+  it("explains an empty list, without naming a currency", () => {
+    const html = render({ rows: [], broken: [], settings });
+    expect(html).toContain("No campaigns yet");
+    expect(html).not.toContain("$");
+    expect(html).not.toContain("<s-table");
+  });
+
+  it("marks a broken campaign as needing repair, and can archive it", () => {
+    const html = render({
+      rows: [],
+      broken: [{ id: "b1", name: "Old one" }],
+      settings,
+    });
+    expect(html).toContain("Old one");
+    expect(html).toContain("Needs repair");
+    expect(html).toContain('id="archive-b1"');
+  });
+
+  it("explains broken campaigns once, above the table", () => {
+    const html = render({
+      rows: [row],
+      broken: [
+        { id: "b1", name: "Old one" },
+        { id: "b2", name: "Older" },
+      ],
+      settings,
+    });
+    expect(html.match(/cannot read/g)).toHaveLength(1);
+    expect(html.indexOf("cannot read")).toBeLessThan(html.indexOf("<s-table"));
+  });
+
+  it("does not show the repair message when nothing is broken", () => {
+    expect(render({ rows: [row], broken: [], settings })).not.toContain(
+      "cannot read",
+    );
+  });
+
+  it("keeps Save off until the choice differs from the saved one", () => {
+    const html = render({ rows: [], broken: [], settings });
+    expect(html).toMatch(/<s-button[^>]*disabled[^>]*>Save<\/s-button>/);
+  });
+
+  it("has a confirm dialog for every campaign, named after it", () => {
+    const html = render({
+      rows: [row],
+      broken: [{ id: "b1", name: "Old one" }],
+      settings,
+    });
+    expect(html).toContain('id="archive-c1"');
+    expect(html).toContain("Archive Winter?");
+    expect(html).toContain("Archive Old one?");
+  });
+
+  it("names the campaign on each Archive button, for screen readers", () => {
+    const html = render({
+      rows: [row],
+      broken: [{ id: "b1", name: "Old one" }],
+      settings,
+    });
+    expect(html).toMatch(/<s-button[^>]*accessibilityLabel="Archive Winter"/i);
+    expect(html).toMatch(/<s-button[^>]*accessibilityLabel="Archive Old one"/i);
+  });
+
+  it("says only what archiving does", () => {
+    const html = render({ rows: [row], broken: [], settings });
+    expect(html).toContain("stops giving rewards");
+    expect(html).not.toContain("keep nothing");
+  });
+
+  it("offers both percent stacking modes and marks the saved one", () => {
+    const html = render({
+      rows: [],
+      broken: [],
+      settings: { percentStacking: "multiply" },
+    });
+    expect(html).toContain("Add up");
+    expect(html).toContain("Multiply");
+    expect(html).toMatch(/<s-choice[^>]*value="multiply"[^>]*selected/);
+    expect(html).not.toMatch(/<s-choice[^>]*value="add_up"[^>]*selected/);
+  });
+});
+
+describe("the archive dialogs", () => {
+  const list = (busy: boolean) =>
+    renderToString(
+      <CampaignsList
+        rows={[row]}
+        broken={[]}
+        busy={busy}
+        onArchive={() => {}}
+      />,
+    );
+  const primary = /<s-button[^>]*slot="primary-action"[^>]*>/;
+
+  it("can be confirmed when no archive is running", () => {
+    expect(list(false).match(primary)?.[0]).not.toContain("disabled");
+  });
+
+  it("cannot be confirmed while another archive is running", () => {
+    expect(list(true).match(primary)?.[0]).toContain("disabled");
+  });
+});
