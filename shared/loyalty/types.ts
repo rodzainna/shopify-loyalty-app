@@ -32,8 +32,10 @@ export interface CampaignInput {
   levels: Level[];
 }
 
+export const PERCENT_STACKINGS = ["add_up", "multiply"] as const;
+
 export interface ShopSettings {
-  percentStacking: "add_up" | "multiply";
+  percentStacking: (typeof PERCENT_STACKINGS)[number];
 }
 
 // A saved campaign: one row per campaign, whose revision goes up whenever the
