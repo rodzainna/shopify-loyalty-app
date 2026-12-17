@@ -1,8 +1,5 @@
+import type { ProductNames } from "./utils/campaign-form";
 import { isAccessLost } from "./access-lost.server";
-
-// A product's name by id. A string is its name; null means the shop no longer has it.
-// An id missing from the record means the lookup could not tell.
-export type ProductNames = Record<string, string | null>;
 
 interface GraphqlAdmin {
   graphql: (

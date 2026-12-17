@@ -21,7 +21,8 @@ const AMOUNT_MESSAGE = "Amount must be more than 0";
 const CHOOSE_REWARD_MESSAGE = "Choose a reward";
 const ON_OFF_MESSAGE = "Choose on or off";
 
-// Keyed by field: "name", "endDate", "levels", "levels.1.threshold", "levels.1.reward", "levels.1.products".
+// Keyed by field: "name", "endDate", "levels", "levels.1.threshold", "levels.1.reward",
+// "levels.1.products".
 // An empty object means the campaign is valid. Input from a form or the database
 // is not trusted to match the types, so nothing here throws on a bad shape.
 export type CampaignErrors = Record<string, string>;

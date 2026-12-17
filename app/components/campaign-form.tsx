@@ -6,10 +6,10 @@ import { MEASURES } from "../../shared/loyalty/types";
 import type { Campaign, Measure } from "../../shared/loyalty/types";
 import type { FormResult } from "../campaign-form.server";
 import {
+  deletedProductErrors,
   emptyLevel,
   isAmountKind,
   isPercentKind,
-  deletedProductErrors,
   isProductKind,
   recalculatesProgress,
   REWARD_KINDS,

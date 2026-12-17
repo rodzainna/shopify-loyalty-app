@@ -20,6 +20,10 @@ export const REWARD_KINDS = [
 ] as const;
 export type RewardKind = (typeof REWARD_KINDS)[number];
 
+// A product's name by id. A string is its name; null means the shop no longer has it.
+// An id missing from the record means the lookup could not tell.
+export type ProductNames = Record<string, string | null>;
+
 // A chosen product. Only the id is saved; the title is for the merchant to read.
 export interface ProductDraft {
   id: string;
@@ -230,10 +234,7 @@ export function inputFromDraft(
 
 // A product's name for the form: its title, or a stand-in when Shopify has no such
 // product any more or the lookup did not answer.
-function productDraft(
-  id: string,
-  names: Record<string, string | null>,
-): ProductDraft {
+function productDraft(id: string, names: ProductNames): ProductDraft {
   const name = names[id];
   // The number tells two deleted products apart
   const number = id.split("/").at(-1) ?? id;
@@ -262,7 +263,7 @@ function levelDraft(
   level: Campaign["levels"][number],
   measure: Measure,
   currencyDigits: number,
-  names: Record<string, string | null>,
+  names: ProductNames,
 ): LevelDraft {
   const threshold = formatDecimal(
     level.threshold,
@@ -306,7 +307,7 @@ function levelDraft(
 export function draftFromCampaign(
   campaign: Campaign,
   currencyDigits: number,
-  productNames: Record<string, string | null> = {},
+  productNames: ProductNames = {},
 ): CampaignDraft {
   return {
     name: campaign.name,
