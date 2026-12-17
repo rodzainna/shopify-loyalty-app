@@ -1,0 +1,210 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_ACTIVE_CAMPAIGNS } from "../shared/loyalty/limits";
+import { saveCampaignFromRequest } from "./campaign-form.server";
+import type { FormResult } from "./campaign-form.server";
+import db from "./db.server";
+import { getCampaign, listCampaigns } from "./models/campaigns.server";
+import { authenticate } from "./shopify.server";
+import { getShopInfo } from "./shop.server";
+import { emptyDraft } from "./utils/campaign-form";
+import type { CampaignDraft } from "./utils/campaign-form";
+
+// The save path from a posted form to the database (pnpm run test:db). Only the
+// Shopify calls are replaced.
+vi.mock("./shopify.server", () => ({ authenticate: { admin: vi.fn() } }));
+vi.mock("./shop.server", () => ({ getShopInfo: vi.fn() }));
+
+const shop = `form-${process.pid}.myshopify.com`;
+
+beforeEach(() => {
+  vi.mocked(authenticate.admin).mockResolvedValue({
+    admin: { graphql: vi.fn() },
+    session: { shop },
+    redirect: vi.fn(),
+  } as unknown as Awaited<ReturnType<typeof authenticate.admin>>);
+  vi.mocked(getShopInfo).mockResolvedValue({
+    timeZone: "UTC",
+    currencyCode: "USD",
+  });
+});
+
+afterEach(async () => {
+  await db.campaign.deleteMany({ where: { shop } });
+});
+
+function draft(overrides: Partial<CampaignDraft> = {}): CampaignDraft {
+  return {
+    ...emptyDraft("2026-12-10"),
+    name: "Winter",
+    endDate: "2026-12-31",
+    levels: [
+      { threshold: "50", kind: "order_percent", value: "7.5" },
+      { threshold: "100", kind: "order_amount", value: "12.50" },
+      { threshold: "200", kind: "free_shipping", value: "" },
+    ],
+    ...overrides,
+  };
+}
+
+function post(body: unknown) {
+  return new Request("http://localhost/app/campaigns/new", {
+    method: "POST",
+    body: new URLSearchParams({
+      draft: typeof body === "string" ? body : JSON.stringify(body),
+    }),
+  });
+}
+
+// The action answers with data(): a status and a body
+async function run(request: Request, id: string | null = null) {
+  const response = (await saveCampaignFromRequest(request, id)) as unknown as {
+    data: FormResult;
+    init: { status?: number } | null;
+  };
+  // A plain result (success) has no wrapper
+  return "data" in response
+    ? { body: response.data, status: response.init?.status ?? 200 }
+    : { body: response as unknown as FormResult, status: 200 };
+}
+
+async function onlyCampaign() {
+  const { campaigns } = await listCampaigns(shop);
+  expect(campaigns).toHaveLength(1);
+  return campaigns[0]!;
+}
+
+describe("saving a campaign from the form", () => {
+  it("creates a campaign, reading money in the shop's currency", async () => {
+    const { body } = await run(post(draft()));
+    expect(body).toEqual({ ok: true });
+
+    expect(await onlyCampaign()).toMatchObject({
+      name: "Winter",
+      measure: "spend",
+      startDate: "2026-12-10",
+      endDate: "2026-12-31",
+      levels: [
+        { threshold: 5_000, reward: { kind: "order_percent", percent: 750 } },
+        {
+          threshold: 10_000,
+          reward: { kind: "order_amount", amountMinor: 1_250 },
+        },
+        { threshold: 20_000, reward: { kind: "free_shipping" } },
+      ],
+    });
+  });
+
+  it("reads a currency without minor units as whole numbers", async () => {
+    vi.mocked(getShopInfo).mockResolvedValue({
+      timeZone: "UTC",
+      currencyCode: "JPY",
+    });
+    await run(
+      post(
+        draft({
+          levels: [{ threshold: "5000", kind: "order_amount", value: "300" }],
+        }),
+      ),
+    );
+    expect((await onlyCampaign()).levels).toEqual([
+      { threshold: 5_000, reward: { kind: "order_amount", amountMinor: 300 } },
+    ]);
+  });
+
+  it("answers 400 with a message per field and saves nothing", async () => {
+    const { body, status } = await run(
+      post(
+        draft({
+          name: "",
+          levels: [{ threshold: "x", kind: "", value: "" }],
+        }),
+      ),
+    );
+    expect(status).toBe(400);
+    expect(body).toEqual({
+      ok: false,
+      errors: {
+        name: "Enter a name",
+        "levels.0.threshold": "Enter a whole number above 0",
+        "levels.0.reward": "Choose a reward",
+      },
+    });
+    expect((await listCampaigns(shop)).campaigns).toHaveLength(0);
+  });
+
+  it("answers 400 to a form it cannot read", async () => {
+    const { body, status } = await run(post("{nope"));
+    expect(status).toBe(400);
+    expect(body).toMatchObject({
+      ok: false,
+      errors: { form: expect.any(String) },
+    });
+    expect((await listCampaigns(shop)).campaigns).toHaveLength(0);
+  });
+
+  it("answers 400 with the limit message when the shop is full", async () => {
+    for (let i = 0; i < MAX_ACTIVE_CAMPAIGNS; i++) {
+      await run(post(draft({ name: `Campaign ${i}` })));
+    }
+    const { body, status } = await run(post(draft({ name: "One too many" })));
+    expect(status).toBe(400);
+    expect(body).toMatchObject({
+      ok: false,
+      errors: { form: expect.stringContaining("at most 10") },
+    });
+  });
+
+  it("edits a campaign and shows the saved values again", async () => {
+    await run(post(draft()));
+    const created = await onlyCampaign();
+
+    const { body } = await run(
+      post(
+        draft({
+          name: "Winter sale",
+          levels: [{ threshold: "75.50", kind: "order_percent", value: "10" }],
+        }),
+      ),
+      created.id,
+    );
+    expect(body).toEqual({ ok: true });
+
+    const edited = await getCampaign(shop, created.id);
+    expect(edited).toMatchObject({
+      name: "Winter sale",
+      // the days and measure did not change
+      revision: created.revision,
+      levels: [
+        { threshold: 7_550, reward: { kind: "order_percent", percent: 1_000 } },
+      ],
+    });
+  });
+
+  it("answers 404 for a campaign that is gone, and creates nothing", async () => {
+    const { body, status } = await run(
+      post(draft()),
+      "00000000-0000-0000-0000-000000000000",
+    );
+    expect(status).toBe(404);
+    expect(body).toMatchObject({
+      ok: false,
+      errors: { form: expect.any(String) },
+    });
+    expect((await listCampaigns(shop)).campaigns).toHaveLength(0);
+  });
+
+  it("does not touch another shop's campaign", async () => {
+    await run(post(draft()));
+    const mine = await onlyCampaign();
+
+    vi.mocked(authenticate.admin).mockResolvedValue({
+      admin: { graphql: vi.fn() },
+      session: { shop: "someone-else.myshopify.com" },
+      redirect: vi.fn(),
+    } as unknown as Awaited<ReturnType<typeof authenticate.admin>>);
+    const { status } = await run(post(draft({ name: "Hijacked" })), mine.id);
+
+    expect(status).toBe(404);
+    expect((await getCampaign(shop, mine.id))?.name).toBe("Winter");
+  });
+});
