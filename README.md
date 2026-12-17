@@ -129,6 +129,7 @@ The container runs the database migrations on start, so `DATABASE_URL` must poin
 ## Key decisions
 
 - **Webhooks act on the shop, not on the session.** Shopify refuses to refresh an expired token once an app is uninstalled, so webhook authentication can return no session while its rows are still stored. The handlers match rows by shop, so tokens are still deleted on uninstall.
+- **One unreadable stored campaign doesn't hide the rest.** The campaign list returns the campaigns it can read and, separately, the ones it can't (a reward or measure that breaks the rules), and an unreadable one can still be archived. Only the mapper's own stored-data errors count as unreadable; any other error is a bug and surfaces instead of being mistaken for bad data.
 - **TypeScript 7 runs beside TypeScript 6.** `tsc` is 7 (`@typescript/native`). The `typescript` package is Microsoft's TypeScript 6 compatibility package, because 7.0 ships no JavaScript API and React Router 7 accepts only TypeScript 5 or 6.
 - **Linting is Oxlint.** ESLint 8 is end of life and typescript-eslint can't parse TypeScript 7. Import paths are checked by the compiler, not the linter. A few ESLint rules have no Oxlint equivalent, such as `react/no-deprecated`; `react/prop-types` isn't needed because TypeScript checks props, and Prettier covers the formatting rules.
 - **A local type declaration for `<s-app-nav>`.** Shopify's types don't declare it for React 19 yet ([shopify-app-bridge#593](https://github.com/Shopify/shopify-app-bridge/pull/593)).
