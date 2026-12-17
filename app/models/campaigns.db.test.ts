@@ -23,6 +23,12 @@ vi.mock("../../shared/loyalty/validation", async (importOriginal) => {
   return { ...actual, validateCampaign: vi.fn(actual.validateCampaign) };
 });
 
+// A real bug in the mapper must not be mistaken for bad stored data
+vi.mock("./campaign-mapper", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./campaign-mapper")>();
+  return { ...actual, toCampaign: vi.fn(actual.toCampaign) };
+});
+
 const shops: string[] = [];
 let counter = 0;
 
@@ -38,6 +44,10 @@ afterEach(async () => {
   await db.shopSettings.deleteMany({ where: { shop: { in: shops } } });
   shops.length = 0;
 });
+
+async function campaignsOf(shop: string) {
+  return (await listCampaigns(shop)).campaigns;
+}
 
 function input(overrides: Partial<CampaignInput> = {}): CampaignInput {
   return {
@@ -107,7 +117,7 @@ describe("createCampaign", () => {
     const shop = newShop();
     const campaign = await created(shop);
     expect(await getCampaign(shop, campaign.id)).toEqual(campaign);
-    expect(await listCampaigns(shop)).toEqual([campaign]);
+    expect(await campaignsOf(shop)).toEqual([campaign]);
   });
 
   it("returns the errors, and saves nothing, for an invalid campaign", async () => {
@@ -120,7 +130,7 @@ describe("createCampaign", () => {
       ok: false,
       errors: { name: expect.any(String), levels: expect.any(String) },
     });
-    expect(await listCampaigns(shop)).toEqual([]);
+    expect(await campaignsOf(shop)).toEqual([]);
   });
 
   it("stores a threshold above 32 bits", async () => {
@@ -158,13 +168,13 @@ describe("createCampaign", () => {
         ok: false,
         errors: { form: expect.stringContaining(String(MAX_ACTIVE_CAMPAIGNS)) },
       });
-      expect(await listCampaigns(shop)).toHaveLength(MAX_ACTIVE_CAMPAIGNS);
+      expect(await campaignsOf(shop)).toHaveLength(MAX_ACTIVE_CAMPAIGNS);
     });
 
     it("does not count archived campaigns", async () => {
       const shop = newShop();
       await fill(shop, MAX_ACTIVE_CAMPAIGNS);
-      const [first] = await listCampaigns(shop);
+      const [first] = await campaignsOf(shop);
       await archiveCampaign(shop, first!.id);
       expect((await createCampaign(shop, input())).ok).toBe(true);
     });
@@ -185,7 +195,7 @@ describe("createCampaign", () => {
       expect(results.filter((result) => result.ok)).toHaveLength(
         MAX_ACTIVE_CAMPAIGNS,
       );
-      expect(await listCampaigns(shop)).toHaveLength(MAX_ACTIVE_CAMPAIGNS);
+      expect(await campaignsOf(shop)).toHaveLength(MAX_ACTIVE_CAMPAIGNS);
     });
   });
 });
@@ -196,7 +206,7 @@ describe("listCampaigns and getCampaign", () => {
     const a = await created(shop, { name: "A" });
     const b = await created(shop, { name: "B" });
     const c = await created(shop, { name: "C" });
-    expect((await listCampaigns(shop)).map((campaign) => campaign.id)).toEqual([
+    expect((await campaignsOf(shop)).map((campaign) => campaign.id)).toEqual([
       a.id,
       b.id,
       c.id,
@@ -208,7 +218,7 @@ describe("listCampaigns and getCampaign", () => {
     const kept = await created(shop, { name: "Kept" });
     const gone = await created(shop, { name: "Gone" });
     await archiveCampaign(shop, gone.id);
-    expect(await listCampaigns(shop)).toEqual([kept]);
+    expect(await campaignsOf(shop)).toEqual([kept]);
     expect(await getCampaign(shop, gone.id)).toBeNull();
   });
 
@@ -217,11 +227,55 @@ describe("listCampaigns and getCampaign", () => {
     const campaign = await created(shop);
     const other = newShop();
     expect(await getCampaign(other, campaign.id)).toBeNull();
-    expect(await listCampaigns(other)).toEqual([]);
+    expect(await campaignsOf(other)).toEqual([]);
   });
 
   it("gives null for an id that does not exist", async () => {
     expect(await getCampaign(newShop(), "nope")).toBeNull();
+  });
+
+  it("lists a broken campaign apart, and still lists the healthy ones", async () => {
+    const shop = newShop();
+    const healthy = await created(shop, { name: "Healthy" });
+    const broken = await created(shop, { name: "Broken" });
+    await db.level.update({
+      where: {
+        campaignId_position: { campaignId: broken.id, position: 0 },
+      },
+      data: { reward: { kind: "order_percent", percent: 0 } },
+    });
+    const { campaigns, broken: problems } = await listCampaigns(shop);
+    expect(campaigns).toEqual([healthy]);
+    expect(problems).toEqual([
+      {
+        id: broken.id,
+        name: "Broken",
+        problem: expect.stringContaining("reward"),
+      },
+    ]);
+  });
+
+  it("does not call a campaign broken when the mapper itself fails", async () => {
+    const { toCampaign } = await import("./campaign-mapper");
+    const shop = newShop();
+    await created(shop);
+    vi.mocked(toCampaign).mockImplementationOnce(() => {
+      throw new TypeError("a bug, not bad data");
+    });
+    await expect(listCampaigns(shop)).rejects.toThrow("a bug, not bad data");
+  });
+
+  it("can archive a broken campaign", async () => {
+    const shop = newShop();
+    const broken = await created(shop);
+    // The database refuses an unknown measure, but not a reward the app rejects
+    await db.level.update({
+      where: { campaignId_position: { campaignId: broken.id, position: 0 } },
+      data: { reward: { kind: "order_percent", percent: 0 } },
+    });
+    expect((await listCampaigns(shop)).broken).toHaveLength(1);
+    expect(await archiveCampaign(shop, broken.id)).toBe(true);
+    expect(await listCampaigns(shop)).toEqual({ campaigns: [], broken: [] });
   });
 
   it("throws, naming the campaign, when a stored reward is broken", async () => {
@@ -470,9 +524,7 @@ describe("settings", () => {
   it("refuse an unknown mode, and keep what was saved", async () => {
     const shop = newShop();
     await saveSettings(shop, { percentStacking: "multiply" });
-    const result = await saveSettings(shop, {
-      percentStacking: "max",
-    } as never);
+    const result = await saveSettings(shop, { percentStacking: "max" });
     expect(result).toMatchObject({
       ok: false,
       errors: { percentStacking: expect.any(String) },

@@ -13,6 +13,7 @@ import {
 } from "../../shared/loyalty/validation";
 import db from "../db.server";
 import {
+  StoredDataError,
   toCampaign,
   toLevelRows,
   toSettings,
@@ -28,6 +29,20 @@ import {
 // The key "form" is for a problem with the campaign as a whole.
 export type SaveResult =
   { ok: true; campaign: Campaign } | { ok: false; errors: CampaignErrors };
+
+// A stored campaign that cannot be read (a reward or measure that breaks the rules).
+// The list keeps it apart so one bad row does not hide the others, and it can still
+// be archived.
+export interface BrokenCampaign {
+  id: string;
+  name: string;
+  problem: string;
+}
+
+export interface CampaignList {
+  campaigns: Campaign[];
+  broken: BrokenCampaign[];
+}
 
 export type SaveSettingsResult =
   { ok: true; settings: ShopSettings } | { ok: false; errors: CampaignErrors };
@@ -76,13 +91,25 @@ function findActive(
   });
 }
 
-export async function listCampaigns(shop: string): Promise<Campaign[]> {
+// Oldest first. A row that cannot be read goes to `broken` instead of failing the
+// list; getCampaign stays strict.
+export async function listCampaigns(shop: string): Promise<CampaignList> {
   const rows = await db.campaign.findMany({
     where: { shop, archivedAt: null },
     include: withLevels,
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  return rows.map(toCampaign);
+  const list: CampaignList = { campaigns: [], broken: [] };
+  for (const row of rows) {
+    try {
+      list.campaigns.push(toCampaign(row));
+    } catch (error) {
+      // Only bad stored data counts as broken; anything else is a bug to surface
+      if (!(error instanceof StoredDataError)) throw error;
+      list.broken.push({ id: row.id, name: row.name, problem: error.message });
+    }
+  }
+  return list;
 }
 
 export async function getCampaign(
@@ -178,11 +205,15 @@ export async function getSettings(shop: string): Promise<ShopSettings> {
   return toSettings(row);
 }
 
+// The mode comes straight from a form, so it is checked here.
 export async function saveSettings(
   shop: string,
-  settings: ShopSettings,
+  settings: { percentStacking: string },
 ): Promise<SaveSettingsResult> {
-  if (!PERCENT_STACKINGS.includes(settings.percentStacking)) {
+  const percentStacking = PERCENT_STACKINGS.find(
+    (known) => known === settings.percentStacking,
+  );
+  if (!percentStacking) {
     return {
       ok: false,
       errors: { percentStacking: "Choose add up or multiply" },
@@ -190,8 +221,8 @@ export async function saveSettings(
   }
   const row = await db.shopSettings.upsert({
     where: { shop },
-    create: { shop, percentStacking: settings.percentStacking },
-    update: { percentStacking: settings.percentStacking },
+    create: { shop, percentStacking },
+    update: { percentStacking },
   });
   return { ok: true, settings: toSettings(row) };
 }

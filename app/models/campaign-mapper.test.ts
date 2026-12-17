@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  StoredDataError,
   toCampaign,
   toLevelRows,
   toSettings,
@@ -179,6 +180,31 @@ describe("rewards carry only their own fields", () => {
       percent: 500,
       productIds: ["gid://shopify/Product/1"],
     });
+  });
+});
+
+describe("stored data problems", () => {
+  it("are all reported as a StoredDataError", () => {
+    const [first] = row().levels;
+    const unsafe = BigInt(Number.MAX_SAFE_INTEGER) + 1n;
+    expect(() =>
+      toCampaign(row({ levels: [{ ...first!, threshold: unsafe }] })),
+    ).toThrow(StoredDataError);
+    expect(() =>
+      toCampaign(
+        row({
+          levels: [
+            { ...first!, reward: { kind: "order_percent", percent: -5 } },
+          ],
+        }),
+      ),
+    ).toThrow(StoredDataError);
+    expect(() => toCampaign(row({ measure: "points" }))).toThrow(
+      StoredDataError,
+    );
+    expect(() => toSettings({ percentStacking: "max" })).toThrow(
+      StoredDataError,
+    );
   });
 });
 
