@@ -4,7 +4,8 @@ import { configDefaults, defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    // Function tests need the Shopify CLI and run from their own package
-    exclude: [...configDefaults.exclude, "extensions/**"],
+    // Function tests need the Shopify CLI and run from their own package.
+    // Database tests need Postgres and run with pnpm run test:db.
+    exclude: [...configDefaults.exclude, "extensions/**", "**/*.db.test.ts"],
   },
 });

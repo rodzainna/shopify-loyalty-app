@@ -170,8 +170,9 @@ export type ConfigSizeResult =
   | { ok: true; bytes: number; error?: undefined }
   | { ok: false; bytes: number; error: string };
 
-// The config goes into one metafield that the Function reads. Checked on every
-// save, because a value over the platform limit is dropped without an error.
+// The config goes into one metafield that the Function reads. The publish step
+// checks it on every save, because a value over the platform limit is dropped
+// without an error.
 export function checkConfigSize(config: {
   campaigns: readonly unknown[];
 }): ConfigSizeResult {
