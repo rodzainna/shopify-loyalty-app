@@ -20,8 +20,6 @@ export const REWARD_KINDS = [
 ] as const;
 export type RewardKind = (typeof REWARD_KINDS)[number];
 
-// What the merchant has typed. Everything is text, so a half-typed number is not
-// lost; the server turns it into numbers and checks it.
 // A chosen product. Only the id is saved; the title is for the merchant to read.
 export interface ProductDraft {
   id: string;
@@ -30,6 +28,8 @@ export interface ProductDraft {
   deleted?: boolean;
 }
 
+// What the merchant has typed. Everything is text, so a half-typed number is not
+// lost; the server turns it into numbers and checks it.
 export interface LevelDraft {
   threshold: string;
   // "" until a reward is chosen
