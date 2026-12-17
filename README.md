@@ -99,6 +99,12 @@ All four run before each push, and CI runs them again with a production build.
 
 The webhook tests call the real route handlers with Shopify authentication and the database faked, so they need no credentials and no network.
 
+Tests of the code that saves campaigns use a real Postgres, because transactions and database checks are what they prove. They run with the database from `pnpm run db:up`, after its migrations are applied (`pnpm prisma migrate deploy`), and read `DATABASE_URL` from `.env`. CI runs them, but the pre-push hook does not, so it needs no Docker.
+
+```shell
+pnpm run test:db
+```
+
 The discount Function has its own typecheck and tests, which need the Shopify CLI. They also run before each push and in CI.
 
 ```shell
