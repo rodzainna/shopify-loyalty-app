@@ -32,3 +32,112 @@ model Session {
   // Uninstall and shop lookups filter by shop
   @@index([shop])
 }
+
+// Times are UTC instants. Campaign days are whole days in the shop's timezone,
+// kept as YYYY-MM-DD text.
+model Campaign {
+  id            String    @id @default(cuid())
+  shop          String
+  name          String
+  // "spend", "orders", "items" or "cart_items"; shared/loyalty/validation checks it
+  measure       String
+  // Both days count, and text in this form sorts like dates
+  startDate     String
+  endDate       String
+  stackRewards  Boolean
+  shareProgress Boolean
+  // Goes up when the window or measure changes, so progress worked out under the
+  // old rules can be told apart
+  revision      Int       @default(1)
+  // Archived campaigns are kept, not deleted
+  archivedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+  levels        Level[]
+
+  @@index([shop, archivedAt])
+}
+
+model Level {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  // From 0, in the same order as the thresholds rise
+  position   Int
+  // "At least": minor units for spend, otherwise a count. Up to 10^12, so 64-bit.
+  // Prisma returns a bigint; the shared types use number, so convert with a
+  // safe-integer-checked Number() when mapping a row to them.
+  threshold  BigInt
+  // A Reward from shared/loyalty/types; validateReward checks it going in and coming out
+  reward     Json
+
+  @@id([campaignId, position])
+}
+
+model ShopSettings {
+  shop            String   @id
+  // "add_up" or "multiply"
+  percentStacking String   @default("add_up")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @default(now()) @updatedAt
+}
+
+// One row per order, found by its Shopify id, so a repeated webhook updates the same row.
+model OrderContribution {
+  shop            String
+  orderId         String
+  // Null for a guest order, which has no customer to give progress to
+  customerId      String?
+  // When the order was placed, which decides its campaign day. If Shopify sends no
+  // processed_at, the handler uses the order's created_at.
+  processedAt     DateTime
+  // Null until the paid event arrives, and either event can come first
+  paidAt          DateTime?
+  cancelledAt     DateTime?
+  // Item subtotal after discounts, in minor units of the shop currency
+  spendMinor      BigInt
+  items           Int
+  // The updated_at of the payload last applied: an older payload is ignored
+  sourceUpdatedAt DateTime
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now()) @updatedAt
+
+  @@id([shop, orderId])
+  @@index([shop, customerId])
+}
+
+// No relation to OrderContribution: a refund can arrive before its order.
+model Refund {
+  shop        String
+  refundId    String
+  orderId     String
+  // What this refund gave back, in the same units as the order
+  spendMinor  BigInt
+  items       Int
+  processedAt DateTime
+  createdAt   DateTime @default(now())
+
+  @@id([shop, refundId])
+  @@index([shop, orderId])
+}
+
+// A customer whose progress needs recalculating. One row per customer; it also
+// holds the lock, so claiming it is a single atomic update.
+model SyncTask {
+  shop        String
+  customerId  String
+  // Goes up on every enqueue. A finished sync deletes the row only if the version
+  // is unchanged, so a webhook that arrived during the sync is not lost.
+  version     Int       @default(1)
+  // Retry back-off: do not run before this time
+  runAfter    DateTime  @default(now())
+  attempts    Int       @default(0)
+  lastError   String?
+  // While lockedUntil is in the future, lockedBy owns the sync
+  lockedUntil DateTime?
+  lockedBy    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@id([shop, customerId])
+  @@index([runAfter])
+}
