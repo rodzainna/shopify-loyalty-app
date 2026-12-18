@@ -10,7 +10,7 @@ Working today:
 
 - Embedded app scaffold with Shopify authentication and session storage
 - `app/uninstalled` and `app/scopes_update` webhooks, with tests
-- A discount Function that takes 10% off the order, to prove the path from the app to checkout
+- A discount Function that works out the rewards of the campaigns in its config: a percent or amount off the order or off chosen products, with the stacking rules. The app does not publish that config yet
 - CI, commit hooks, dependency updates and a Docker image
 
 The pages inside the admin are still the demo from Shopify's app template.
@@ -61,30 +61,11 @@ Before the first run, create an app in your [Dev Dashboard](https://shopify.dev/
 
 ## Trying the discount
 
-The app has no screen for creating the discount yet. With `pnpm run dev` running, press `g` to open GraphiQL and run:
+The Function reads its campaigns from the discount's `config` metafield, and the app does not publish it yet, so a discount created by hand takes nothing off. The Function's tests build it and run it against a fixture for each reward and stacking case:
 
-```graphql
-mutation {
-  discountAutomaticAppCreate(
-    automaticAppDiscount: {
-      title: "Loyalty test 10%"
-      functionHandle: "loyalty-discount"
-      discountClasses: [ORDER]
-      startsAt: "2026-01-01T00:00:00Z"
-    }
-  ) {
-    automaticAppDiscount {
-      discountId
-    }
-    userErrors {
-      field
-      message
-    }
-  }
-}
+```shell
+pnpm --filter ./extensions/loyalty-discount run test
 ```
-
-Add a product to the cart on the development store, and the discount shows as **10% OFF ORDER** in the cart and at checkout.
 
 ## Testing and quality
 
@@ -134,8 +115,9 @@ The container runs the database migrations on start, so `DATABASE_URL` must poin
 - **The Campaigns page lists an unreadable campaign as "Needs repair", with only Archive.** It is logged once per shop and reason rather than on every page load, so a broken row can't flood the logs.
 - **Money and dates follow the admin's locale, the words stay English.** The locale comes from the `locale` parameter Shopify adds to the app's address, reduced to language, script and region, and falls back to `en-US`.
 - **The form sends what was typed, as text, and the server reads it.** Amounts and percentages are parsed from the text, never through floating-point numbers (`12.35` is exactly 1235), and the same shared validation that guards the database answers the form, so each message lands next to its field. A comma works as a decimal point.
-- **Money is whole minor units, counted with the currency's own digits.** Yen has none and dinar has three, taken from the ISO 4217 table in `Intl`. The checkout Function cannot rely on `Intl`, so the published config will carry the digit count.
+- **Money is whole minor units, counted with the currency's own digits.** Yen has none and dinar has three, taken from the ISO 4217 table in `Intl`. The checkout Function has no `Intl`, so it carries the short list of currencies that do not have two digits, and a test keeps that list in step with `Intl`.
 - **A campaign stores product ids, and the edit page looks up the names.** One Admin query by id reads them. A product the shop no longer has shows as "Deleted product 12" and has to be removed before the campaign can be saved, because a reward for it would silently never apply. If the lookup fails or takes longer than three seconds, the form still opens and shows "Product 123", because the names are for reading only; losing access (a redirect to sign in, a 401 or 403) is not hidden, since every other call will fail too.
+- **The Function never fails a checkout.** It reads its config as untrusted: a config it cannot read plans nothing, one campaign that does not read is left out while the others still apply, and any error leaves the cart as it is. Fixed amounts are written in the shop's currency and converted with Shopify's presentment rate, rounded to the nearest minor unit (a half goes up). Until customer progress is synced, only the campaigns that count the items in the cart apply. The discount reads "Loyalty reward" at checkout, so the config carries no names.
 - **TypeScript 7 runs beside TypeScript 6.** `tsc` is 7 (`@typescript/native`). The `typescript` package is Microsoft's TypeScript 6 compatibility package, because 7.0 ships no JavaScript API and React Router 7 accepts only TypeScript 5 or 6.
 - **Linting is Oxlint.** ESLint 8 is end of life and typescript-eslint can't parse TypeScript 7. Import paths are checked by the compiler, not the linter. A few ESLint rules have no Oxlint equivalent, such as `react/no-deprecated`; `react/prop-types` isn't needed because TypeScript checks props, and Prettier covers the formatting rules.
 - **A local type declaration for `<s-app-nav>`.** Shopify's types don't declare it for React 19 yet ([shopify-app-bridge#593](https://github.com/Shopify/shopify-app-bridge/pull/593)).
