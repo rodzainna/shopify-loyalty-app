@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_ACTIVE_CAMPAIGNS } from "../shared/loyalty/limits";
+import { MAX_ACTIVE_CAMPAIGNS } from "@/shared/loyalty/limits";
 import { saveCampaignFromRequest } from "./campaign-form.server";
 import type { FormResult } from "./campaign-form.server";
 import db from "./db.server";

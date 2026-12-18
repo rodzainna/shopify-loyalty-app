@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Campaign } from "../../shared/loyalty/types";
+import type { Campaign } from "@/shared/loyalty/types";
 import { resetBrokenReport } from "../models/broken-report.server";
 import {
   archiveCampaign,

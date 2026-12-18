@@ -48,6 +48,7 @@ export default defineConfig({
     },
   },
   plugins: [reactRouter()],
+  resolve: { tsconfigPaths: true },
   build: {
     assetsInlineLimit: 0,
   },

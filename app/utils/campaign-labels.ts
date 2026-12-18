@@ -1,9 +1,4 @@
-import type {
-  Campaign,
-  Level,
-  Measure,
-  Reward,
-} from "../../shared/loyalty/types";
+import type { Campaign, Level, Measure, Reward } from "@/shared/loyalty/types";
 
 // The words the Campaigns page shows. Pure, so they are tested without a browser.
 // The words are English. Money follows the shop's currency and, with dates, the

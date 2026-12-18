@@ -1,16 +1,16 @@
 import type { Prisma } from "@prisma/client";
-import { MAX_ACTIVE_CAMPAIGNS } from "../../shared/loyalty/limits";
+import { MAX_ACTIVE_CAMPAIGNS } from "@/shared/loyalty/limits";
 import {
   PERCENT_STACKINGS,
   type Campaign,
   type CampaignInput,
   type ShopSettings,
-} from "../../shared/loyalty/types";
+} from "@/shared/loyalty/types";
 import {
   hasErrors,
   validateCampaign,
   type CampaignErrors,
-} from "../../shared/loyalty/validation";
+} from "@/shared/loyalty/validation";
 import db from "../db.server";
 import {
   StoredDataError,

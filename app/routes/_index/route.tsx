@@ -1,7 +1,7 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { redirect, Form, useActionData, useLoaderData } from "react-router";
 
-import { login } from "../../shopify.server";
+import { login } from "@/app/shopify.server";
 import { loginErrorMessage } from "./error.server";
 
 import styles from "./styles.module.css";

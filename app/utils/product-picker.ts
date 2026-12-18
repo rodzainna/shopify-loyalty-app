@@ -1,4 +1,4 @@
-import { MAX_PRODUCTS_PER_REWARD } from "../../shared/loyalty/limits";
+import { MAX_PRODUCTS_PER_REWARD } from "@/shared/loyalty/limits";
 import type { ProductDraft } from "./campaign-form";
 
 // The part of `shopify.resourcePicker` the form uses.

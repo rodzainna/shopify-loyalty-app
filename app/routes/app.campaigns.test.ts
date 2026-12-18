@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Campaign } from "../../shared/loyalty/types";
+import type { Campaign } from "@/shared/loyalty/types";
 import { StoredDataError } from "../models/campaign-mapper";
 import { getCampaign } from "../models/campaigns.server";
 import { fetchProductNames } from "../product-names.server";

@@ -1,6 +1,6 @@
 import { data } from "react-router";
-import { localDate } from "../shared/loyalty/dates";
-import type { CampaignErrors } from "../shared/loyalty/validation";
+import { localDate } from "@/shared/loyalty/dates";
+import type { CampaignErrors } from "@/shared/loyalty/validation";
 import { createCampaign, updateCampaign } from "./models/campaigns.server";
 import { authenticate } from "./shopify.server";
 import { getShopInfo } from "./shop.server";

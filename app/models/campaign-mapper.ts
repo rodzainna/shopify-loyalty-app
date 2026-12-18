@@ -10,8 +10,8 @@ import {
   type Level,
   type Reward,
   type ShopSettings,
-} from "../../shared/loyalty/types";
-import { validateReward } from "../../shared/loyalty/validation";
+} from "@/shared/loyalty/types";
+import { validateReward } from "@/shared/loyalty/validation";
 
 // The only place database rows turn into the shared types and back. Rows come out
 // strictly: a stored value that breaks the rules throws, naming the campaign, so a

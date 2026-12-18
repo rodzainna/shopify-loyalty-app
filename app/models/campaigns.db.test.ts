@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAX_ACTIVE_CAMPAIGNS } from "../../shared/loyalty/limits";
-import type { CampaignInput } from "../../shared/loyalty/types";
+import { MAX_ACTIVE_CAMPAIGNS } from "@/shared/loyalty/limits";
+import type { CampaignInput } from "@/shared/loyalty/types";
 import db from "../db.server";
 import {
   archiveCampaign,
@@ -17,9 +17,9 @@ import {
 // the cascade and the CHECK constraints are the point.
 
 // The rollback test needs validation to let a bad campaign through to the database
-vi.mock("../../shared/loyalty/validation", async (importOriginal) => {
+vi.mock("@/shared/loyalty/validation", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../shared/loyalty/validation")>();
+    await importOriginal<typeof import("@/shared/loyalty/validation")>();
   return { ...actual, validateCampaign: vi.fn(actual.validateCampaign) };
 });
 
@@ -430,8 +430,7 @@ describe("updateCampaign", () => {
   });
 
   it("leaves the old campaign untouched when the database refuses a save", async () => {
-    const { validateCampaign } =
-      await import("../../shared/loyalty/validation");
+    const { validateCampaign } = await import("@/shared/loyalty/validation");
     const shop = newShop();
     const campaign = await created(shop);
     // Validation passes this, but the database refuses a threshold of 0
