@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { planCheckout } from "./checkout";
-import type { CheckoutInput, CheckoutLine } from "./checkout";
+import { earnsFreeShipping, planCheckout } from "./checkout";
+import type { CheckoutInput, CheckoutLine, ShippingInput } from "./checkout";
 import { CONFIG_VERSION } from "./config";
 
 const P1 = "gid://shopify/Product/1";
@@ -527,5 +527,120 @@ describe("planCheckout: what cannot be used", () => {
         }),
       ),
     ).not.toThrow();
+  });
+});
+
+const FREE_SHIPPING = { kind: "free_shipping" };
+
+function shipping(
+  campaigns: unknown[],
+  overrides: Partial<ShippingInput> = {},
+): ShippingInput {
+  const { config, today } = input(campaigns);
+  return {
+    config,
+    today,
+    classes: { shipping: true },
+    lines: LINES,
+    ...overrides,
+  };
+}
+
+describe("earnsFreeShipping", () => {
+  it("is free once the items are reached", () => {
+    expect(earnsFreeShipping(shipping([campaign("a", FREE_SHIPPING)]))).toBe(
+      true,
+    );
+  });
+
+  it("is not free below the first level", () => {
+    const lines = [{ quantity: 2 }];
+    expect(
+      earnsFreeShipping(shipping([campaign("a", FREE_SHIPPING)], { lines })),
+    ).toBe(false);
+  });
+
+  it("is not free when the discount may not take off shipping", () => {
+    const classes = { shipping: false };
+    expect(
+      earnsFreeShipping(shipping([campaign("a", FREE_SHIPPING)], { classes })),
+    ).toBe(false);
+  });
+
+  it("is free on the first and the last day only", () => {
+    const campaigns = [campaign("a", FREE_SHIPPING)];
+    const on = (today: string) =>
+      earnsFreeShipping(shipping(campaigns, { today }));
+    expect(on("2026-11-30")).toBe(false);
+    expect(on("2026-12-01")).toBe(true);
+    expect(on("2026-12-31")).toBe(true);
+    expect(on("2027-01-01")).toBe(false);
+  });
+
+  it("is not free when the campaign gives another reward", () => {
+    expect(earnsFreeShipping(shipping([campaign("a", percent(1000))]))).toBe(
+      false,
+    );
+  });
+
+  it("is lost when a higher level gives something else", () => {
+    const levels = [
+      { threshold: 1, reward: FREE_SHIPPING },
+      { threshold: 3, reward: percent(1000) },
+    ];
+    const campaigns = [campaign("a", FREE_SHIPPING, { levels })];
+    expect(earnsFreeShipping(shipping(campaigns))).toBe(false);
+    expect(
+      earnsFreeShipping(shipping(campaigns, { lines: [{ quantity: 2 }] })),
+    ).toBe(true);
+  });
+
+  it("is free even when an exclusive campaign takes the other rewards", () => {
+    const campaigns = [
+      campaign("a", FREE_SHIPPING),
+      campaign("b", percent(2000), { stackRewards: false }),
+    ];
+    expect(earnsFreeShipping(shipping(campaigns))).toBe(true);
+  });
+
+  it("is free when the campaign itself is exclusive", () => {
+    const campaigns = [campaign("a", FREE_SHIPPING, { stackRewards: false })];
+    expect(earnsFreeShipping(shipping(campaigns))).toBe(true);
+  });
+
+  it("does not count a campaign that needs past orders", () => {
+    const campaigns = [campaign("a", FREE_SHIPPING, { measure: "spend" })];
+    expect(earnsFreeShipping(shipping(campaigns))).toBe(false);
+  });
+
+  it("counts whole units only", () => {
+    const campaigns = [campaign("a", FREE_SHIPPING)];
+    const free = (lines: { quantity: number }[]) =>
+      earnsFreeShipping(shipping(campaigns, { lines }));
+    expect(free([{ quantity: 2 }, { quantity: 1.5 }])).toBe(false);
+    expect(free([{ quantity: 4 }, { quantity: -1 }])).toBe(true);
+    expect(free([{ quantity: 2 }, { quantity: -1 }])).toBe(false);
+  });
+
+  it("is not free for a config that cannot be read", () => {
+    for (const config of [undefined, null, "nope", 7, [], { version: 99 }]) {
+      expect(earnsFreeShipping(shipping([], { config }))).toBe(false);
+    }
+  });
+
+  it("leaves out only the campaign that cannot be read", () => {
+    const campaigns = [
+      campaign("bad", { kind: "free_shipping" }, { levels: "nope" }),
+      campaign("good", FREE_SHIPPING),
+    ];
+    expect(earnsFreeShipping(shipping(campaigns))).toBe(true);
+  });
+
+  it("is not free for an empty cart", () => {
+    expect(
+      earnsFreeShipping(
+        shipping([campaign("a", FREE_SHIPPING)], { lines: [] }),
+      ),
+    ).toBe(false);
   });
 });

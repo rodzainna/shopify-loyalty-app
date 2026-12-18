@@ -104,6 +104,16 @@ function earnedRewards(
   return earned;
 }
 
+// The whole units in the cart. A quantity that is not a whole number of at least 1
+// is not counted.
+function itemsIn(lines: readonly { quantity: number }[]): number {
+  return lines.reduce(
+    (sum, { quantity }) =>
+      Number.isInteger(quantity) && quantity >= 1 ? sum + quantity : sum,
+    0,
+  );
+}
+
 // A discount of nothing is never sent: Shopify takes a 0% candidate as a mistake.
 function orderDiscountPlan(
   discount: OrderDiscount | null,
@@ -121,8 +131,8 @@ function orderDiscountPlan(
 
 // What the running campaigns take off this cart. A pure answer from the config and
 // the cart; a config that cannot be read, or a cart that earns nothing, plans nothing.
-// Free shipping belongs to the delivery side of the Function: a level that gives it
-// earns nothing here, and the resolver's answer about it is not used.
+// Free shipping belongs to the delivery side of the Function (earnsFreeShipping): a
+// level that gives it earns nothing here, and the resolver's answer about it is not used.
 export function planCheckout(input: CheckoutInput): CheckoutPlan {
   const config = readConfig(input.config);
   if (!config) return nothing();
@@ -133,12 +143,7 @@ export function planCheckout(input: CheckoutInput): CheckoutPlan {
     isRunningOn(campaign, input.today),
   );
 
-  const items = input.lines.reduce(
-    (sum, { quantity }) =>
-      Number.isInteger(quantity) && quantity >= 1 ? sum + quantity : sum,
-    0,
-  );
-  const rewards = earnedRewards(running, items, (reward) =>
+  const rewards = earnedRewards(running, itemsIn(input.lines), (reward) =>
     isAllowed(reward, input.classes)
       ? inCartCurrency(reward, shopDigits, cartDigits, input.rate)
       : null,
@@ -165,4 +170,38 @@ export function planCheckout(input: CheckoutInput): CheckoutPlan {
       })),
     orderDiscount: orderDiscountPlan(resolved.orderDiscount, cartDigits),
   };
+}
+
+// What the delivery side of the Function needs. Free shipping is a yes or a no, so
+// there are no prices or currencies to read.
+export interface ShippingInput {
+  config: unknown;
+  today: string;
+  // Whether the discount may take off shipping
+  classes: { shipping: boolean };
+  lines: readonly { quantity: number }[];
+}
+
+// Whether the cart has earned free shipping. It never competes with the other rewards:
+// one running campaign whose level gives it is enough, whatever the switches say.
+export function earnsFreeShipping(input: ShippingInput): boolean {
+  if (!input.classes.shipping) return false;
+  const config = readConfig(input.config);
+  if (!config) return false;
+
+  const running = config.campaigns.filter((campaign) =>
+    isRunningOn(campaign, input.today),
+  );
+  const earned = earnedRewards(
+    running,
+    itemsIn(input.lines),
+    (reward) => reward,
+  );
+  // The resolver owns the rule for free shipping, so both sides of the Function
+  // always agree. It needs no lines to answer this.
+  return resolveRewards({
+    lines: [],
+    rewards: earned,
+    percentStacking: config.percentStacking,
+  }).freeShipping;
 }

@@ -8,9 +8,7 @@ import {
 } from "../generated/api";
 import { planCheckout } from "@/shared/loyalty/checkout";
 import type { CheckoutPlan } from "@/shared/loyalty/checkout";
-
-// What the customer sees at checkout beside the discount
-const MESSAGE = "Loyalty reward";
+import { MESSAGE } from "./message";
 
 function operations(plan: CheckoutPlan): CartOperation[] {
   const result: CartOperation[] = [];

@@ -1,0 +1,37 @@
+{
+  "payload": {
+    "export": "cart-delivery-options-discounts-generate-run",
+    "target": "cart.delivery-options.discounts.generate.run",
+    "input": {
+      "cart": {
+        "lines": [
+          {
+            "quantity": 2
+          },
+          {
+            "quantity": 1
+          }
+        ],
+        "deliveryGroups": [
+          {
+            "id": "gid://shopify/CartDeliveryGroup/0"
+          }
+        ]
+      },
+      "discount": {
+        "discountClasses": ["ORDER", "PRODUCT", "SHIPPING"],
+        "metafield": {
+          "jsonValue": "not a config"
+        }
+      },
+      "shop": {
+        "localTime": {
+          "date": "2026-12-15"
+        }
+      }
+    },
+    "output": {
+      "operations": []
+    }
+  }
+}
