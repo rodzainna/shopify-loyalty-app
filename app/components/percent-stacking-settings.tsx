@@ -1,8 +1,5 @@
 import { useState } from "react";
-import {
-  PERCENT_STACKINGS,
-  type ShopSettings,
-} from "../../shared/loyalty/types";
+import { PERCENT_STACKINGS, type ShopSettings } from "@/shared/loyalty/types";
 
 type Mode = ShopSettings["percentStacking"];
 

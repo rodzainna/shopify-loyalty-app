@@ -28,6 +28,17 @@
     }
   },
   "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": ["../../*", "../shared/*"],
+            "message": "Import this with the @/ alias, for example @/shared/loyalty/limits."
+          }
+        ]
+      }
+    ],
     "for-direction": "error",
     "no-async-promise-executor": "error",
     "no-case-declarations": "error",

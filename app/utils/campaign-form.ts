@@ -1,15 +1,12 @@
-import {
-  MAX_LEVELS,
-  MAX_PRODUCTS_PER_REWARD,
-} from "../../shared/loyalty/limits";
-import { MEASURES } from "../../shared/loyalty/types";
-import { THRESHOLD_MESSAGE } from "../../shared/loyalty/validation";
+import { MAX_LEVELS, MAX_PRODUCTS_PER_REWARD } from "@/shared/loyalty/limits";
+import { MEASURES } from "@/shared/loyalty/types";
+import { THRESHOLD_MESSAGE } from "@/shared/loyalty/validation";
 import type {
   Campaign,
   CampaignInput,
   Measure,
   Reward,
-} from "../../shared/loyalty/types";
+} from "@/shared/loyalty/types";
 
 export const REWARD_KINDS = [
   "order_percent",

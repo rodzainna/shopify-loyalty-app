@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useFetcher, useNavigate } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
-import { MAX_LEVELS } from "../../shared/loyalty/limits";
-import { MEASURES } from "../../shared/loyalty/types";
-import type { Campaign, Measure } from "../../shared/loyalty/types";
+import { MAX_LEVELS } from "@/shared/loyalty/limits";
+import { MEASURES } from "@/shared/loyalty/types";
+import type { Campaign, Measure } from "@/shared/loyalty/types";
 import type { FormResult } from "../campaign-form.server";
 import {
   deletedProductErrors,

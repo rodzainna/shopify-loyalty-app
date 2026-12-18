@@ -5,7 +5,8 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": { "@/shared/*": ["../../shared/*"] }
   },
   "include": ["src", "generated", "../../shared"],
   "exclude": ["../../shared/**/*.test.ts"]

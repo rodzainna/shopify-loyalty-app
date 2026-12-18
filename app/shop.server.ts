@@ -1,4 +1,4 @@
-import { isValidTimeZone } from "../shared/loyalty/dates";
+import { isValidTimeZone } from "@/shared/loyalty/dates";
 import { isAccessLost } from "./access-lost.server";
 
 // What the app needs to know about the store: campaign days follow its time zone,

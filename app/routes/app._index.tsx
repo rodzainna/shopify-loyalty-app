@@ -8,7 +8,7 @@ import type {
 import { data, useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
-import { localDate } from "../../shared/loyalty/dates";
+import { localDate } from "@/shared/loyalty/dates";
 import {
   archiveCampaign,
   getSettings,

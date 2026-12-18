@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Campaign, Reward } from "../../shared/loyalty/types";
+import type { Campaign, Reward } from "@/shared/loyalty/types";
 import {
   campaignRows,
   campaignStatus,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Campaign } from "../../shared/loyalty/types";
-import { hasErrors, validateCampaign } from "../../shared/loyalty/validation";
+import type { Campaign } from "@/shared/loyalty/types";
+import { hasErrors, validateCampaign } from "@/shared/loyalty/validation";
 import {
   deletedProductErrors,
   draftFromCampaign,
