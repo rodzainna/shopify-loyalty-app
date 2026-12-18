@@ -1,0 +1,88 @@
+{
+  "payload": {
+    "export": "cart-lines-discounts-generate-run",
+    "target": "cart.lines.discounts.generate.run",
+    "input": {
+      "cart": {
+        "lines": [
+          {
+            "id": "gid://shopify/CartLine/0",
+            "quantity": 3,
+            "cost": {
+              "amountPerQuantity": {
+                "amount": "1000.0",
+                "currencyCode": "JPY"
+              }
+            },
+            "merchandise": {
+              "__typename": "ProductVariant",
+              "product": {
+                "id": "gid://shopify/Product/1"
+              }
+            }
+          }
+        ]
+      },
+      "discount": {
+        "discountClasses": ["ORDER", "PRODUCT", "SHIPPING"],
+        "metafield": {
+          "jsonValue": {
+            "version": 1,
+            "percentStacking": "add_up",
+            "currencyCode": "USD",
+            "campaigns": [
+              {
+                "id": "a",
+                "measure": "cart_items",
+                "startDate": "2026-12-01",
+                "endDate": "2026-12-31",
+                "stackRewards": true,
+                "levels": [
+                  {
+                    "threshold": 3,
+                    "reward": {
+                      "kind": "order_amount",
+                      "amountMinor": 500
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "presentmentCurrencyRate": "150",
+      "shop": {
+        "localTime": {
+          "date": "2026-12-15"
+        }
+      }
+    },
+    "output": {
+      "operations": [
+        {
+          "orderDiscountsAdd": {
+            "candidates": [
+              {
+                "message": "Loyalty reward",
+                "targets": [
+                  {
+                    "orderSubtotal": {
+                      "excludedCartLineIds": []
+                    }
+                  }
+                ],
+                "value": {
+                  "fixedAmount": {
+                    "amount": "750"
+                  }
+                }
+              }
+            ],
+            "selectionStrategy": "FIRST"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "payload": {
+    "export": "cart-lines-discounts-generate-run",
+    "target": "cart.lines.discounts.generate.run",
+    "input": {
+      "cart": {
+        "lines": [
+          {
+            "id": "gid://shopify/CartLine/0",
+            "quantity": 2,
+            "cost": {
+              "amountPerQuantity": {
+                "amount": "10.0",
+                "currencyCode": "USD"
+              }
+            },
+            "merchandise": {
+              "__typename": "ProductVariant",
+              "product": {
+                "id": "gid://shopify/Product/1"
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/CartLine/1",
+            "quantity": 1,
+            "cost": {
+              "amountPerQuantity": {
+                "amount": "5.0",
+                "currencyCode": "USD"
+              }
+            },
+            "merchandise": {
+              "__typename": "ProductVariant",
+              "product": {
+                "id": "gid://shopify/Product/2"
+              }
+            }
+          }
+        ]
+      },
+      "discount": {
+        "discountClasses": ["ORDER", "PRODUCT", "SHIPPING"],
+        "metafield": {
+          "jsonValue": {
+            "version": 1,
+            "percentStacking": "add_up",
+            "currencyCode": "USD",
+            "campaigns": [
+              {
+                "id": "a",
+                "measure": "cart_items",
+                "startDate": "2026-12-01",
+                "endDate": "2026-12-31",
+                "stackRewards": true,
+                "levels": [
+                  {
+                    "threshold": 3,
+                    "reward": {
+                      "kind": "product_percent",
+                      "percent": 2000,
+                      "productIds": ["gid://shopify/Product/1"]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "presentmentCurrencyRate": "1.0",
+      "shop": {
+        "localTime": {
+          "date": "2026-12-15"
+        }
+      }
+    },
+    "output": {
+      "operations": [
+        {
+          "productDiscountsAdd": {
+            "candidates": [
+              {
+                "message": "Loyalty reward",
+                "targets": [
+                  {
+                    "cartLine": {
+                      "id": "gid://shopify/CartLine/0"
+                    }
+                  }
+                ],
+                "value": {
+                  "fixedAmount": {
+                    "amount": "4.00",
+                    "appliesToEachItem": false
+                  }
+                }
+              }
+            ],
+            "selectionStrategy": "ALL"
+          }
+        }
+      ]
+    }
+  }
+}

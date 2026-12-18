@@ -1,4 +1,4 @@
 {
   "name": "Loyalty discount",
-  "description": "10% off the order, to test the path from the app to checkout"
+  "description": "Takes off the rewards that the loyalty campaigns have earned"
 }
