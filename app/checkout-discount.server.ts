@@ -27,6 +27,33 @@ const DISCOUNT_EXISTS = `#graphql
     }
   }`;
 
+// The shop's app discounts, oldest first. Only the app's own key marks one as ours:
+// the merchant may rename the discount, and another app may use the same title.
+const FIND_DISCOUNTS = `#graphql
+  query FindLoyaltyDiscounts($after: String) {
+    discountNodes(first: 50, after: $after, query: "type:app", sortKey: ID) {
+      nodes {
+        id
+        discount {
+          __typename
+          ... on DiscountAutomaticApp {
+            appDiscountType {
+              appKey
+            }
+          }
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }`;
+
+// A shop with more app discounts than this is far from normal. Past it we fail
+// rather than create: not having found ours is not the same as it not being there.
+const MAX_LOOKUP_PAGES = 5;
+
 const CREATE_DISCOUNT = `#graphql
   mutation CreateLoyaltyDiscount($discount: DiscountAutomaticAppInput!) {
     discountAutomaticAppCreate(automaticAppDiscount: $discount) {
@@ -114,6 +141,45 @@ async function discountExists(
   return data.discountNode !== null;
 }
 
+interface FoundNode {
+  id: string;
+  discount: { appDiscountType?: { appKey: string } | null } | null;
+}
+
+// The oldest automatic discount of this app, or null when there is none. Several can
+// exist after a duplicate made by an older version; the rest are left to the merchant.
+async function findOwnDiscount(admin: GraphqlAdmin): Promise<string | null> {
+  const what = "look for the checkout discount";
+  const appKey = process.env.SHOPIFY_API_KEY;
+  if (!appKey) throw new Error(`Could not ${what}: SHOPIFY_API_KEY is not set`);
+  const own: string[] = [];
+  let after: string | null = null;
+  for (let page = 1; page <= MAX_LOOKUP_PAGES; page++) {
+    const data: {
+      discountNodes: {
+        nodes: FoundNode[];
+        pageInfo: { hasNextPage: boolean; endCursor: string | null };
+      };
+    } = await ask(admin, what, FIND_DISCOUNTS, { after });
+    const { nodes, pageInfo } = data.discountNodes;
+    for (const node of nodes) {
+      if (node.discount?.appDiscountType?.appKey === appKey) own.push(node.id);
+    }
+    // Ours is on this page, so the later pages are not worth the time
+    if (!pageInfo.hasNextPage || own.length > 0) break;
+    after = pageInfo.endCursor;
+    if (page === MAX_LOOKUP_PAGES) {
+      throw new Error(
+        `Could not ${what}: not found in the first ${page} pages of app discounts`,
+      );
+    }
+  }
+  if (own.length > 1) {
+    console.warn(`Found ${own.length} checkout discounts; using ${own[0]}`);
+  }
+  return own[0] ?? null;
+}
+
 async function createDiscount(
   admin: GraphqlAdmin,
   config: PublishedConfig,
@@ -179,16 +245,18 @@ async function saveConfig(
 }
 
 // Makes the checkout discount carry `config`, and answers the id of the discount.
-// With no known discount, or one the merchant has deleted, a new one is created with
-// the config in it. Otherwise only the config is written, so a merchant's own change
-// to the discount (its dates, say) is left alone. Throws when Shopify refuses or
-// cannot be reached; a lost access arrives as a thrown Response (see
-// access-lost.server.ts) and is for the caller to pass on.
+// Only the config is written to a discount that is there, so a merchant's own change
+// to it (its dates, say) is left alone. With no known discount, or one the merchant
+// has deleted, the shop is searched for this app's discount, in case its id was lost;
+// only when there is none is a new one created with the config in it. Throws when
+// Shopify refuses or cannot be reached; a lost access arrives as a thrown Response
+// (see access-lost.server.ts) and is for the caller to pass on.
 //
 // `onCreated` hears of a new discount's id the moment Shopify has made it, and must
-// keep the id: a retry that did not know the discount would make a second one, and
-// the shop's customers would get every reward twice. If it fails, the new discount is
-// deleted again so that none is left behind, and its error is the one thrown.
+// keep the id. If it fails, the new discount is deleted again so that none is left
+// behind, and its error is the one thrown. A discount that was found is never deleted
+// and not reported: the caller records the returned id, and a failure to do so only
+// means it is found again.
 export async function publishToShopify(
   admin: GraphqlAdmin,
   knownId: string | null,
@@ -198,6 +266,11 @@ export async function publishToShopify(
   if (knownId !== null && (await discountExists(admin, knownId))) {
     await saveConfig(admin, knownId, config);
     return knownId;
+  }
+  const adopted = await findOwnDiscount(admin);
+  if (adopted !== null) {
+    await saveConfig(admin, adopted, config);
+    return adopted;
   }
   const id = await createDiscount(admin, config);
   try {
