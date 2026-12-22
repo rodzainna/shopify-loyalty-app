@@ -2,6 +2,7 @@ import { data } from "react-router";
 import { localDate } from "@/shared/loyalty/dates";
 import type { CampaignErrors } from "@/shared/loyalty/validation";
 import { createCampaign, updateCampaign } from "./models/campaigns.server";
+import { publishCampaigns } from "./publish.server";
 import { authenticate } from "./shopify.server";
 import { getShopInfo } from "./shop.server";
 import { inputFromDraft, readDraft } from "./utils/campaign-form";
@@ -54,7 +55,9 @@ export async function saveCampaignFromRequest(
       form: "That campaign was not found. It may have been archived.",
     });
   }
-  return result.ok
-    ? ({ ok: true } satisfies FormResult)
-    : refusal(400, result.errors);
+  if (!result.ok) return refusal(400, result.errors);
+  // The campaign is saved either way. If checkout cannot be told now, the Campaigns
+  // page says so, from the database, with a way to try again.
+  await publishCampaigns(context.shop, context.admin);
+  return { ok: true } satisfies FormResult;
 }

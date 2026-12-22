@@ -77,6 +77,14 @@ model ShopSettings {
   shop            String   @id
   // "add_up" or "multiply"
   percentStacking String   @default("add_up")
+  // The id of the "Loyalty rewards" discount in Shopify that carries the campaigns to
+  // checkout. Null until the first publish.
+  discountId      String?
+  // How many changes checkout should hear about (a campaign saved or archived, the
+  // stacking mode changed), and how many of them the last publish carried. When they
+  // differ, the checkout discount is behind the app.
+  changeSeq       Int      @default(0)
+  publishedSeq    Int      @default(0)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @default(now()) @updatedAt
 }

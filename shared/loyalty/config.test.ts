@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { CONFIG_VERSION, readConfig } from "./config";
+import { buildConfig, CONFIG_VERSION, readConfig } from "./config";
+import { checkConfigSize } from "./validation";
+import type { Campaign } from "./types";
 
 const campaign = {
   id: "gid://shopify/Campaign/1",
@@ -231,5 +233,89 @@ describe("readConfig", () => {
         readConfig(config({ campaigns: [{ ...campaign, levels }] })),
       ).not.toThrow();
     }
+  });
+});
+
+describe("buildConfig", () => {
+  const saved: Campaign = {
+    id: "gid-1",
+    name: "Holiday spend",
+    measure: "spend",
+    startDate: "2026-12-01",
+    endDate: "2026-12-31",
+    stackRewards: false,
+    shareProgress: true,
+    revision: 3,
+    createdAt: "2026-11-30T10:00:00.000Z",
+    levels: [
+      { threshold: 5000, reward: { kind: "order_percent", percent: 1000 } },
+    ],
+  };
+
+  it("keeps only what the Function reads", () => {
+    const built = buildConfig({
+      campaigns: [saved],
+      percentStacking: "multiply",
+      currencyCode: "EUR",
+    });
+    expect(built).toEqual({
+      version: CONFIG_VERSION,
+      percentStacking: "multiply",
+      currencyCode: "EUR",
+      campaigns: [
+        {
+          id: "gid-1",
+          measure: "spend",
+          startDate: "2026-12-01",
+          endDate: "2026-12-31",
+          stackRewards: false,
+          levels: saved.levels,
+        },
+      ],
+    });
+    expect(Object.keys(built.campaigns[0]!).sort()).toEqual(
+      [
+        "endDate",
+        "id",
+        "levels",
+        "measure",
+        "stackRewards",
+        "startDate",
+      ].sort(),
+    );
+  });
+
+  it("is read back unchanged by readConfig", () => {
+    const built = buildConfig({
+      campaigns: [saved, { ...saved, id: "gid-2", measure: "cart_items" }],
+      percentStacking: "add_up",
+      currencyCode: "USD",
+    });
+    const { version: _version, ...expected } = built;
+    expect(readConfig(JSON.parse(JSON.stringify(built)))).toEqual(expected);
+  });
+
+  it("keeps the campaigns in the order given", () => {
+    const built = buildConfig({
+      campaigns: [saved, { ...saved, id: "gid-2" }, { ...saved, id: "gid-0" }],
+      percentStacking: "add_up",
+      currencyCode: "USD",
+    });
+    expect(built.campaigns.map((c) => c.id)).toEqual([
+      "gid-1",
+      "gid-2",
+      "gid-0",
+    ]);
+  });
+
+  it("has no campaigns when there are none, and is still a valid config", () => {
+    const built = buildConfig({
+      campaigns: [],
+      percentStacking: "add_up",
+      currencyCode: "USD",
+    });
+    expect(built.campaigns).toEqual([]);
+    expect(readConfig(built)).not.toBeNull();
+    expect(checkConfigSize(built).ok).toBe(true);
   });
 });

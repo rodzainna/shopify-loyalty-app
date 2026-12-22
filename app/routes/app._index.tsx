@@ -15,6 +15,7 @@ import {
   listCampaigns,
   saveSettings,
 } from "../models/campaigns.server";
+import { isPublishPending, publishCampaigns } from "../publish.server";
 import { authenticate } from "../shopify.server";
 import { getShopInfo } from "../shop.server";
 import { CampaignsList } from "../components/campaigns-list";
@@ -30,10 +31,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
 
-  const [list, settings, shopInfo] = await Promise.all([
+  const [list, settings, shopInfo, publishPending] = await Promise.all([
     listCampaigns(shop),
     getSettings(shop),
     getShopInfo(shop, admin),
+    isPublishPending(shop),
   ]);
   // Whether a campaign is running depends on the shop's day, not the server's
   const today = localDate(new Date().toISOString(), shopInfo.timeZone);
@@ -54,6 +56,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     // Only what the page needs; the reason stays in the server log
     broken: list.broken.map(({ id, name }) => ({ id, name })),
     settings,
+    // A change is saved but has not reached checkout
+    publishPending,
   };
 };
 
@@ -69,7 +73,7 @@ function failure(intent: string, status: number, message: string) {
 }
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
   const form = await request.formData();
   const intent = form.get("intent");
 
@@ -79,6 +83,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       return failure("archive", 400, "Choose a campaign to archive");
     }
     const archived = await archiveCampaign(session.shop, id);
+    // A publish that fails is not an error here: the page shows it from the database
+    if (archived) await publishCampaigns(session.shop, admin);
     return archived
       ? ({ intent: "archive", ok: true } satisfies ActionResult)
       : failure(
@@ -93,12 +99,20 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const result = await saveSettings(session.shop, {
       percentStacking: typeof mode === "string" ? mode : "",
     });
+    if (result.ok) await publishCampaigns(session.shop, admin);
     return result.ok
       ? ({ intent: "settings", ok: true } satisfies ActionResult)
       : data<ActionResult>(
           { intent: "settings", ok: false, errors: result.errors },
           { status: 400 },
         );
+  }
+
+  if (intent === "publish") {
+    const published = await publishCampaigns(session.shop, admin);
+    return published.ok
+      ? ({ intent: "publish", ok: true } satisfies ActionResult)
+      : failure("publish", 502, "Checkout could not be updated");
   }
 
   return failure("unknown", 400, "Unknown action");
@@ -109,10 +123,22 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 export const shouldRevalidate: ShouldRevalidateFunction = () => true;
 
 export default function Campaigns() {
-  const { rows, broken, settings } = useLoaderData<typeof loader>();
+  const { rows, broken, settings, publishPending } =
+    useLoaderData<typeof loader>();
   const shopify = useAppBridge();
   const archiver = useFetcher<typeof action>();
   const settingsSaver = useFetcher<typeof action>();
+  const publisher = useFetcher<typeof action>();
+
+  useEffect(() => {
+    if (!publisher.data) return;
+    if (publisher.data.ok) shopify.toast.show("Checkout updated");
+    else {
+      shopify.toast.show("Checkout could not be updated. Try again soon.", {
+        isError: true,
+      });
+    }
+  }, [publisher.data, shopify]);
 
   useEffect(() => {
     if (archiver.data?.ok) shopify.toast.show("Campaign archived");
@@ -136,6 +162,21 @@ export default function Campaigns() {
 
   return (
     <s-page heading="Campaigns">
+      {publishPending && (
+        <s-banner tone="warning" heading="Checkout is not up to date">
+          Your changes are saved, but customers will not get them at checkout
+          until the update goes through.
+          <s-button
+            slot="secondary-actions"
+            loading={publisher.state !== "idle"}
+            onClick={() =>
+              publisher.submit({ intent: "publish" }, { method: "post" })
+            }
+          >
+            Try again
+          </s-button>
+        </s-banner>
+      )}
       {archiveError && (
         <s-banner tone="critical" heading="Could not archive the campaign">
           {archiveError}

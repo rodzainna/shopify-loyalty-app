@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildConfig } from "@/shared/loyalty/config";
 import { MAX_ACTIVE_CAMPAIGNS } from "@/shared/loyalty/limits";
 import type { CampaignInput } from "@/shared/loyalty/types";
+import { checkConfigSize } from "@/shared/loyalty/validation";
 import db from "../db.server";
 import {
   archiveCampaign,
@@ -520,6 +522,32 @@ describe("settings", () => {
     expect(await getSettings(shop)).toEqual({ percentStacking: "add_up" });
   });
 
+  it("wait for a save of the same shop that is in progress", async () => {
+    const shop = newShop();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const lockTaken = new Promise<void>((resolve) => (locked = resolve));
+    const otherSave = db.$transaction(async (tx) => {
+      await lockShop(tx, shop);
+      locked();
+      await held;
+    });
+    await lockTaken;
+    let saved = false;
+    const saving = saveSettings(shop, { percentStacking: "multiply" }).then(
+      (result) => {
+        saved = true;
+        return result;
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(saved).toBe(false);
+    release();
+    await otherSave;
+    expect(await saving).toMatchObject({ ok: true });
+  });
+
   it("refuse an unknown mode, and keep what was saved", async () => {
     const shop = newShop();
     await saveSettings(shop, { percentStacking: "multiply" });
@@ -535,5 +563,249 @@ describe("settings", () => {
     const shop = newShop();
     await saveSettings(shop, { percentStacking: "multiply" });
     expect(await getSettings(newShop())).toEqual({ percentStacking: "add_up" });
+  });
+});
+
+async function counts(shop: string) {
+  const row = await db.shopSettings.findUnique({ where: { shop } });
+  return {
+    changeSeq: row?.changeSeq ?? 0,
+    publishedSeq: row?.publishedSeq ?? 0,
+  };
+}
+
+// Each save counts as one change that checkout has to be told about, and a save that
+// would leave the campaigns too big to publish is refused whole.
+describe("the change count", () => {
+  it("goes up by one for each create, update, archive and settings save", async () => {
+    const shop = newShop();
+    expect((await counts(shop)).changeSeq).toBe(0);
+    const campaign = await created(shop);
+    expect((await counts(shop)).changeSeq).toBe(1);
+    await updateCampaign(shop, campaign.id, input({ name: "Spring" }));
+    expect((await counts(shop)).changeSeq).toBe(2);
+    await saveSettings(shop, { percentStacking: "multiply" });
+    expect((await counts(shop)).changeSeq).toBe(3);
+    await archiveCampaign(shop, campaign.id);
+    expect((await counts(shop)).changeSeq).toBe(4);
+  });
+
+  it("keeps the stacking mode when a campaign save creates the settings row", async () => {
+    const shop = newShop();
+    await created(shop);
+    expect(await getSettings(shop)).toEqual({ percentStacking: "add_up" });
+  });
+
+  it("does not move for a save that changed nothing", async () => {
+    const shop = newShop();
+    const campaign = await created(shop);
+    const before = await counts(shop);
+
+    await createCampaign(shop, input({ name: "  ", levels: [] }));
+    await updateCampaign(shop, campaign.id, input({ levels: [] }));
+    await updateCampaign(shop, "no-such-campaign", input());
+    await archiveCampaign(shop, "no-such-campaign");
+    await saveSettings(shop, { percentStacking: "max" });
+
+    expect(await counts(shop)).toEqual(before);
+  });
+
+  it("does not move when the stacking mode is saved as it already was", async () => {
+    const shop = newShop();
+    await saveSettings(shop, { percentStacking: "multiply" });
+    const before = await counts(shop);
+
+    expect(await saveSettings(shop, { percentStacking: "multiply" })).toEqual({
+      ok: true,
+      settings: { percentStacking: "multiply" },
+    });
+
+    expect(await counts(shop)).toEqual(before);
+  });
+
+  it("is counted per shop", async () => {
+    const shop = newShop();
+    const other = newShop();
+    await created(shop);
+    expect((await counts(other)).changeSeq).toBe(0);
+  });
+
+  it("does not let the database count run past what was published", async () => {
+    const shop = newShop();
+    await created(shop);
+    await expect(
+      db.shopSettings.update({ where: { shop }, data: { publishedSeq: 2 } }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("the size limit on what is published", () => {
+  // Twenty products on each of five levels is the biggest a campaign can be
+  function bigCampaign(name: string): CampaignInput {
+    const productIds = Array.from(
+      { length: 20 },
+      (_, i) => `gid://shopify/Product/${1_000_000_000_000 + i}`,
+    );
+    return input({
+      name,
+      levels: [1, 2, 3, 4, 5].map((n) => ({
+        threshold: n * 1_000,
+        reward: { kind: "product_percent", percent: 500, productIds },
+      })),
+    });
+  }
+
+  function mediumCampaign(name: string): CampaignInput {
+    const [level] = bigCampaign(name).levels;
+    return input({ name, levels: [level!] });
+  }
+
+  it("refuses a campaign that makes the set too big, and saves nothing of it", async () => {
+    const shop = newShop();
+    let refusal: unknown;
+    for (let i = 0; i < MAX_ACTIVE_CAMPAIGNS && !refusal; i++) {
+      const result = await createCampaign(shop, bigCampaign(`Big ${i}`));
+      if (!result.ok) refusal = result;
+    }
+
+    expect(refusal).toMatchObject({
+      ok: false,
+      errors: { form: expect.stringContaining("too big to publish") },
+    });
+    const stored = await campaignsOf(shop);
+    expect(stored.length).toBeGreaterThan(0);
+    expect(stored.length).toBeLessThan(MAX_ACTIVE_CAMPAIGNS);
+    // Nothing of the refused save remains: no campaign, no levels, no count
+    expect(await db.campaign.count({ where: { shop } })).toBe(stored.length);
+    expect(await db.level.count({ where: { campaign: { shop } } })).toBe(
+      stored.length * 5,
+    );
+    expect(
+      (await db.shopSettings.findUnique({ where: { shop } }))?.changeSeq,
+    ).toBe(stored.length);
+  });
+
+  it("refuses an update that makes the set too big, and keeps the old campaign", async () => {
+    const shop = newShop();
+    const small = await created(shop, { name: "Small" });
+    // Fill what is left: big campaigns first, then one-level ones into the gaps
+    await createCampaign(shop, bigCampaign("Big"));
+    for (
+      let i = 0;
+      (await createCampaign(shop, mediumCampaign(`Medium ${i}`))).ok;
+      i++
+    );
+    const before = await counts(shop);
+
+    const result = await updateCampaign(shop, small.id, bigCampaign("Grown"));
+
+    expect(result).toMatchObject({
+      ok: false,
+      errors: { form: expect.stringContaining("too big to publish") },
+    });
+    expect((await getCampaign(shop, small.id))?.name).toBe("Small");
+    expect((await getCampaign(shop, small.id))?.levels).toHaveLength(2);
+    expect(await counts(shop)).toEqual(before);
+  });
+
+  // "multiply" is two bytes longer than "add_up", so a set can fit with one and not
+  // the other. This fills a shop to exactly 8,999 bytes with add_up, the most that
+  // still leaves "multiply" over the limit: one big campaign, then one sized a byte at
+  // a time by lengthening its product ids (a zero on the end of an id is one byte).
+  async function fillToTheEdge(shop: string) {
+    const TARGET = 8_999;
+    await createCampaign(shop, bigCampaign("Big"));
+    const stored = (await listCampaigns(shop)).campaigns;
+    const bytesWith = (extra: CampaignInput) =>
+      checkConfigSize(
+        buildConfig({
+          campaigns: [
+            ...stored,
+            {
+              ...extra,
+              id: "0".repeat(stored[0]!.id.length),
+              revision: 1,
+              createdAt: "",
+            },
+          ],
+          percentStacking: "add_up",
+          currencyCode: "USD",
+        }),
+      ).bytes;
+    const filler = (levels: number, products: number, zeros: number[]) =>
+      input({
+        name: "Filler",
+        levels: Array.from({ length: levels }, (_, level) => ({
+          threshold: (level + 1) * 1_000,
+          reward: {
+            kind: "product_percent" as const,
+            percent: 500,
+            productIds: Array.from(
+              { length: products },
+              (_, i) =>
+                `gid://shopify/Product/${100 + level * products + i}${"0".repeat(zeros[level * products + i] ?? 0)}`,
+            ),
+          },
+        })),
+      });
+
+    // The biggest campaign that fits, then one byte longer at a time until it is exact
+    for (let levels = 5; levels >= 1; levels--) {
+      for (let products = 20; products >= 1; products--) {
+        const zeros = Array.from({ length: levels * products }, () => 0);
+        if (bytesWith(filler(levels, products, zeros)) > TARGET) continue;
+        for (
+          let id = 0;
+          bytesWith(filler(levels, products, zeros)) < TARGET;
+          id++
+        ) {
+          if (id >= zeros.length * 17) break;
+          zeros[id % zeros.length]!++;
+        }
+        const campaign = filler(levels, products, zeros);
+        if (bytesWith(campaign) === TARGET) return campaign;
+      }
+    }
+    throw new Error("No filler campaign gives the size needed");
+  }
+
+  it("refuses a stacking change that would make the set too big to publish", async () => {
+    const shop = newShop();
+    const filler = await fillToTheEdge(shop);
+    expect(await createCampaign(shop, filler)).toMatchObject({ ok: true });
+    const before = await counts(shop);
+
+    const result = await saveSettings(shop, { percentStacking: "multiply" });
+
+    expect(result).toMatchObject({
+      ok: false,
+      errors: { form: expect.stringContaining("too big to publish") },
+    });
+    expect(await getSettings(shop)).toEqual({ percentStacking: "add_up" });
+    expect(await counts(shop)).toEqual(before);
+  });
+
+  it("lets the same update through once there is room", async () => {
+    const shop = newShop();
+    const small = await created(shop, { name: "Small" });
+    const result = await updateCampaign(shop, small.id, bigCampaign("Grown"));
+    expect(result).toMatchObject({ ok: true });
+  });
+
+  it("does not count archived campaigns, so archiving makes room", async () => {
+    const shop = newShop();
+    const ids: string[] = [];
+    for (;;) {
+      const result = await createCampaign(
+        shop,
+        bigCampaign(`Big ${ids.length}`),
+      );
+      if (!result.ok) break;
+      ids.push(result.campaign.id);
+    }
+    await archiveCampaign(shop, ids[0]!);
+    expect(await createCampaign(shop, bigCampaign("Again"))).toMatchObject({
+      ok: true,
+    });
   });
 });

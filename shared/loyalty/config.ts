@@ -13,14 +13,42 @@ export type ConfigCampaign = Pick<
   "id" | "measure" | "startDate" | "endDate" | "stackRewards" | "levels"
 >;
 
-// What the app publishes for the checkout Function: the campaigns that are running
-// and the shop's settings, kept small because a metafield over 10,000 bytes is
-// dropped. The Function needs no name, no sharing switch and no revision.
+// What the app publishes for the checkout Function: the campaigns that are not
+// archived (the Function checks the dates itself) and the shop's settings, kept small
+// because a metafield over 10,000 bytes is dropped. The Function needs no name, no
+// sharing switch and no revision.
 export interface CheckoutConfig {
   percentStacking: ShopSettings["percentStacking"];
   // The currency that fixed amounts in the campaigns are written in
   currencyCode: string;
   campaigns: ConfigCampaign[];
+}
+
+export interface PublishedConfig extends CheckoutConfig {
+  version: typeof CONFIG_VERSION;
+}
+
+// The config as the app writes it, the other half of readConfig. Each campaign is
+// copied field by field, so a field added to Campaign later is not published by
+// accident.
+export function buildConfig(input: {
+  campaigns: readonly ConfigCampaign[];
+  percentStacking: ShopSettings["percentStacking"];
+  currencyCode: string;
+}): PublishedConfig {
+  return {
+    version: CONFIG_VERSION,
+    percentStacking: input.percentStacking,
+    currencyCode: input.currencyCode,
+    campaigns: input.campaigns.map((campaign) => ({
+      id: campaign.id,
+      measure: campaign.measure,
+      startDate: campaign.startDate,
+      endDate: campaign.endDate,
+      stackRewards: campaign.stackRewards,
+      levels: campaign.levels,
+    })),
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
