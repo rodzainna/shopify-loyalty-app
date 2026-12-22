@@ -4,6 +4,7 @@ import { saveCampaignFromRequest } from "./campaign-form.server";
 import type { FormResult } from "./campaign-form.server";
 import db from "./db.server";
 import { getCampaign, listCampaigns } from "./models/campaigns.server";
+import { publishCampaigns } from "./publish.server";
 import { authenticate } from "./shopify.server";
 import { getShopInfo } from "./shop.server";
 import { emptyDraft } from "./utils/campaign-form";
@@ -13,10 +14,13 @@ import type { CampaignDraft } from "./utils/campaign-form";
 // Shopify calls are replaced.
 vi.mock("./shopify.server", () => ({ authenticate: { admin: vi.fn() } }));
 vi.mock("./shop.server", () => ({ getShopInfo: vi.fn() }));
+vi.mock("./publish.server", () => ({ publishCampaigns: vi.fn() }));
 
 const shop = `form-${process.pid}.myshopify.com`;
 
 beforeEach(() => {
+  vi.mocked(publishCampaigns).mockReset();
+  vi.mocked(publishCampaigns).mockResolvedValue({ ok: true });
   vi.mocked(authenticate.admin).mockResolvedValue({
     admin: { graphql: vi.fn() },
     session: { shop },
@@ -92,6 +96,34 @@ describe("saving a campaign from the form", () => {
         { threshold: 20_000, reward: { kind: "free_shipping" } },
       ],
     });
+  });
+
+  it("tells checkout after a save, for the shop that saved", async () => {
+    await run(post(draft()));
+    expect(publishCampaigns).toHaveBeenCalledTimes(1);
+    expect(publishCampaigns).toHaveBeenCalledWith(shop, expect.anything());
+  });
+
+  it("tells checkout after an edit too", async () => {
+    await run(post(draft()));
+    const saved = await onlyCampaign();
+    await run(post(draft({ name: "Spring" })), saved.id);
+    expect(publishCampaigns).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the campaign, and says ok, when checkout cannot be told", async () => {
+    vi.mocked(publishCampaigns).mockResolvedValue({ ok: false });
+    const { body, status } = await run(post(draft()));
+    expect(status).toBe(200);
+    expect(body).toEqual({ ok: true });
+    expect(await onlyCampaign()).toMatchObject({ name: "Winter" });
+  });
+
+  it("does not tell checkout about a save that was refused", async () => {
+    await run(post(draft({ name: "" })));
+    await run(post("{nope"));
+    await run(post(draft()), "00000000-0000-0000-0000-000000000000");
+    expect(publishCampaigns).not.toHaveBeenCalled();
   });
 
   it("saves product rewards by id, and shows them again", async () => {

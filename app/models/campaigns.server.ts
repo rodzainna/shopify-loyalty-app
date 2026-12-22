@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { buildConfig } from "@/shared/loyalty/config";
 import { MAX_ACTIVE_CAMPAIGNS } from "@/shared/loyalty/limits";
 import {
   PERCENT_STACKINGS,
@@ -7,6 +8,7 @@ import {
   type ShopSettings,
 } from "@/shared/loyalty/types";
 import {
+  checkConfigSize,
   hasErrors,
   validateCampaign,
   type CampaignErrors,
@@ -58,12 +60,70 @@ const SAVE_TRANSACTION = { maxWait: 10_000, timeout: 10_000 } as const;
 // Advisory locks are shared by everything using this database, so ours has its own
 // number to keep other locks on a shop's name from ever colliding with it.
 const CAMPAIGN_LOCK = 1;
+// Publishing has its own lock, so a slow call to Shopify never holds up a save.
+export const PUBLISH_LOCK = 2;
 
 // Saves for one shop run one at a time. Without it, two saves arriving together
 // could both pass the limit check, or both read the same revision. Released when
-// the transaction ends. Exported for the tests.
-export async function lockShop(tx: Transaction, shop: string): Promise<void> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CAMPAIGN_LOCK}::int, hashtext(${shop}))`;
+// the transaction ends. Exported for the tests and for publishing.
+export async function lockShop(
+  tx: Transaction,
+  shop: string,
+  lock: number = CAMPAIGN_LOCK,
+): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lock}::int, hashtext(${shop}))`;
+}
+
+// Counts a change that checkout should hear about. It is part of the change's own
+// transaction, so the count and the change always stand or fall together.
+async function markChanged(tx: Transaction, shop: string): Promise<void> {
+  await tx.shopSettings.upsert({
+    where: { shop },
+    create: { shop, changeSeq: 1 },
+    update: { changeSeq: { increment: 1 } },
+  });
+}
+
+// Thrown inside a save to undo it: a transaction commits whatever was written before
+// a plain return.
+class SaveRefused extends Error {
+  constructor(readonly errors: CampaignErrors) {
+    super("The save was refused");
+  }
+}
+
+// One save of a shop's campaigns or settings, as a transaction that turns a
+// SaveRefused into the refusal the caller gets back.
+async function inSave<T extends SaveResult | SaveSettingsResult | null>(
+  save: (tx: Transaction) => Promise<T>,
+): Promise<T | { ok: false; errors: CampaignErrors }> {
+  try {
+    return await db.$transaction(save, SAVE_TRANSACTION);
+  } catch (error) {
+    if (error instanceof SaveRefused) {
+      return { ok: false, errors: error.errors };
+    }
+    throw error;
+  }
+}
+
+// What checkout gets is one metafield, and a value over the platform limit is dropped
+// without an error. So a save that would make the campaigns too big to publish is
+// refused here, where there is still something to tell the merchant. The shop's
+// currency is always three letters, so any code gives the true size.
+async function refuseUnpublishable(tx: Transaction, shop: string) {
+  const [{ campaigns }, settings] = await Promise.all([
+    readCampaigns(tx, shop),
+    tx.shopSettings.findUnique({ where: { shop } }),
+  ]);
+  const size = checkConfigSize(
+    buildConfig({
+      campaigns,
+      percentStacking: toSettings(settings).percentStacking,
+      currencyCode: "USD",
+    }),
+  );
+  if (!size.ok) throw new SaveRefused({ form: size.error });
 }
 
 // The columns of a campaign that come from the form. The name is saved trimmed,
@@ -94,7 +154,15 @@ function findActive(
 // Oldest first. A row that cannot be read goes to `broken` instead of failing the
 // list; getCampaign stays strict.
 export async function listCampaigns(shop: string): Promise<CampaignList> {
-  const rows = await db.campaign.findMany({
+  return readCampaigns(db, shop);
+}
+
+// Also what publishing reads, inside its own transaction.
+export async function readCampaigns(
+  tx: Transaction,
+  shop: string,
+): Promise<CampaignList> {
+  const rows = await tx.campaign.findMany({
     where: { shop, archivedAt: null },
     include: withLevels,
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -127,7 +195,7 @@ export async function createCampaign(
   const errors = validateCampaign(input);
   if (hasErrors(errors)) return { ok: false, errors };
 
-  return db.$transaction(async (tx) => {
+  return inSave<SaveResult>(async (tx) => {
     await lockShop(tx, shop);
     const count = await tx.campaign.count({
       where: { shop, archivedAt: null },
@@ -144,8 +212,10 @@ export async function createCampaign(
       data: { shop, ...campaignColumns(input) },
       include: withLevels,
     });
+    await refuseUnpublishable(tx, shop);
+    await markChanged(tx, shop);
     return { ok: true, campaign: toCampaign(row) };
-  }, SAVE_TRANSACTION);
+  });
 }
 
 // Null when the shop has no such campaign (or it is archived).
@@ -161,7 +231,7 @@ export async function updateCampaign(
   const errors = validateCampaign(input);
   if (hasErrors(errors)) return { ok: false, errors };
 
-  return db.$transaction(async (tx) => {
+  return inSave<SaveResult | null>(async (tx) => {
     await lockShop(tx, shop);
     const existing = await findActive(tx, shop, id);
     if (!existing) return null;
@@ -180,8 +250,10 @@ export async function updateCampaign(
       },
       include: withLevels,
     });
+    await refuseUnpublishable(tx, shop);
+    await markChanged(tx, shop);
     return { ok: true, campaign: toCampaign(row) };
-  }, SAVE_TRANSACTION);
+  });
 }
 
 // False when the shop has no such campaign, or it is already archived. It takes the
@@ -196,6 +268,7 @@ export async function archiveCampaign(
       where: { id, shop, archivedAt: null },
       data: { archivedAt: new Date() },
     });
+    if (count === 1) await markChanged(tx, shop);
     return count === 1;
   }, SAVE_TRANSACTION);
 }
@@ -219,10 +292,21 @@ export async function saveSettings(
       errors: { percentStacking: "Choose add up or multiply" },
     };
   }
-  const row = await db.shopSettings.upsert({
-    where: { shop },
-    create: { shop, percentStacking },
-    update: { percentStacking },
+  // The mode is part of what is published, and "multiply" is longer than "add_up", so
+  // a set near the size limit can stop fitting. It takes the shop's lock like a save.
+  return inSave<SaveSettingsResult>(async (tx) => {
+    await lockShop(tx, shop);
+    // Saving the mode a shop already has changes nothing, so checkout hears of nothing
+    const existing = await tx.shopSettings.findUnique({ where: { shop } });
+    if (existing?.percentStacking === percentStacking) {
+      return { ok: true, settings: toSettings(existing) };
+    }
+    const row = await tx.shopSettings.upsert({
+      where: { shop },
+      create: { shop, percentStacking, changeSeq: 1 },
+      update: { percentStacking, changeSeq: { increment: 1 } },
+    });
+    await refuseUnpublishable(tx, shop);
+    return { ok: true, settings: toSettings(row) };
   });
-  return { ok: true, settings: toSettings(row) };
 }

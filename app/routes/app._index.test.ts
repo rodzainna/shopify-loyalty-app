@@ -7,6 +7,7 @@ import {
   listCampaigns,
   saveSettings,
 } from "../models/campaigns.server";
+import { isPublishPending, publishCampaigns } from "../publish.server";
 import { authenticate } from "../shopify.server";
 import { getShopInfo } from "../shop.server";
 import { action, loader, shouldRevalidate } from "./app._index";
@@ -15,6 +16,10 @@ vi.mock("../shopify.server", () => ({
   authenticate: { admin: vi.fn() },
 }));
 vi.mock("../shop.server", () => ({ getShopInfo: vi.fn() }));
+vi.mock("../publish.server", () => ({
+  isPublishPending: vi.fn(),
+  publishCampaigns: vi.fn(),
+}));
 vi.mock("../models/campaigns.server", () => ({
   listCampaigns: vi.fn(),
   getSettings: vi.fn(),
@@ -55,6 +60,8 @@ beforeEach(() => {
   });
   vi.mocked(listCampaigns).mockResolvedValue({ campaigns: [], broken: [] });
   vi.mocked(getSettings).mockResolvedValue({ percentStacking: "add_up" });
+  vi.mocked(isPublishPending).mockResolvedValue(false);
+  vi.mocked(publishCampaigns).mockResolvedValue({ ok: true });
 });
 
 afterEach(() => {
@@ -150,7 +157,14 @@ describe("loader", () => {
       rows: [],
       broken: [],
       settings: { percentStacking: "add_up" },
+      publishPending: false,
     });
+  });
+
+  it("says when a change has not reached checkout yet", async () => {
+    vi.mocked(isPublishPending).mockResolvedValue(true);
+    expect((await call(loader, get())).publishPending).toBe(true);
+    expect(isPublishPending).toHaveBeenCalledWith(shop);
   });
 
   it("returns the rows the table shows", async () => {
@@ -249,6 +263,22 @@ describe("action: archive", () => {
     expect(result).toEqual({ intent: "archive", ok: true });
   });
 
+  it("then tells checkout, for the same shop", async () => {
+    vi.mocked(archiveCampaign).mockResolvedValue(true);
+    await call(action, post({ intent: "archive", id: "c1" }));
+    expect(publishCampaigns).toHaveBeenCalledWith(shop, expect.anything());
+    expect(
+      vi.mocked(publishCampaigns).mock.invocationCallOrder[0],
+    ).toBeGreaterThan(vi.mocked(archiveCampaign).mock.invocationCallOrder[0]!);
+  });
+
+  it("still archives when checkout cannot be told", async () => {
+    vi.mocked(archiveCampaign).mockResolvedValue(true);
+    vi.mocked(publishCampaigns).mockResolvedValue({ ok: false });
+    const result = await call(action, post({ intent: "archive", id: "c1" }));
+    expect(result).toEqual({ intent: "archive", ok: true });
+  });
+
   it("says so when the campaign is not there, with a 404", async () => {
     vi.mocked(archiveCampaign).mockResolvedValue(false);
     const result = (await call(
@@ -261,6 +291,7 @@ describe("action: archive", () => {
       ok: false,
       errors: { form: expect.any(String) },
     });
+    expect(publishCampaigns).not.toHaveBeenCalled();
   });
 
   it.each<Record<string, string>>([{}, { id: "" }])(
@@ -290,6 +321,7 @@ describe("action: settings", () => {
       percentStacking: "multiply",
     });
     expect(result).toEqual({ intent: "settings", ok: true });
+    expect(publishCampaigns).toHaveBeenCalledWith(shop, expect.anything());
   });
 
   it("returns the errors with a 400 when the mode is refused", async () => {
@@ -307,12 +339,35 @@ describe("action: settings", () => {
       ok: false,
       errors: { percentStacking: "Choose add up or multiply" },
     });
+    expect(publishCampaigns).not.toHaveBeenCalled();
   });
 
   it("passes an empty mode on when the field is missing", async () => {
     vi.mocked(saveSettings).mockResolvedValue({ ok: false, errors: {} });
     await call(action, post({ intent: "settings" }));
     expect(saveSettings).toHaveBeenCalledWith(shop, { percentStacking: "" });
+  });
+});
+
+describe("action: publish", () => {
+  it("tells checkout again, for the signed-in shop", async () => {
+    const result = await call(action, post({ intent: "publish" }));
+    expect(publishCampaigns).toHaveBeenCalledWith(shop, expect.anything());
+    expect(result).toEqual({ intent: "publish", ok: true });
+  });
+
+  it("answers 502 when checkout still cannot be told", async () => {
+    vi.mocked(publishCampaigns).mockResolvedValue({ ok: false });
+    const result = (await call(action, post({ intent: "publish" }))) as {
+      data: unknown;
+      init: { status: number };
+    };
+    expect(result.init.status).toBe(502);
+    expect(result.data).toMatchObject({
+      intent: "publish",
+      ok: false,
+      errors: { form: expect.any(String) },
+    });
   });
 });
 

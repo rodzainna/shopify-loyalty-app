@@ -207,7 +207,7 @@ export function checkConfigSize(config: {
     // A circular reference or a BigInt cannot be written as JSON
     return { ok: false, bytes: 0, error: "The campaigns cannot be published" };
   }
-  // The config holds only the campaigns that are running
+  // The config holds every campaign that is not archived
   if (config.campaigns.length > MAX_ACTIVE_CAMPAIGNS) {
     return {
       ok: false,

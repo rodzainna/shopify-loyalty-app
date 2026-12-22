@@ -12,6 +12,7 @@ import Campaigns from "./app._index";
 vi.mock("../shopify.server", () => ({ authenticate: { admin: vi.fn() } }));
 vi.mock("../shop.server", () => ({ getShopInfo: vi.fn() }));
 vi.mock("../models/campaigns.server", () => ({}));
+vi.mock("../publish.server", () => ({}));
 vi.mock("@shopify/app-bridge-react", () => ({
   useAppBridge: () => ({ toast: { show: vi.fn() } }),
 }));
@@ -29,12 +30,15 @@ function render(loaderData: {
   rows: CampaignRow[];
   broken: { id: string; name: string }[];
   settings: { percentStacking: "add_up" | "multiply" };
+  publishPending?: boolean;
 }) {
   const Stub = createRoutesStub([{ path: "/", Component: Campaigns }]);
   return renderToString(
     <Stub
       initialEntries={["/"]}
-      hydrationData={{ loaderData: { "0": loaderData } }}
+      hydrationData={{
+        loaderData: { "0": { publishPending: false, ...loaderData } },
+      }}
     />,
   );
 }
@@ -42,6 +46,23 @@ function render(loaderData: {
 const settings = { percentStacking: "add_up" as const };
 
 describe("the Campaigns page", () => {
+  it("warns, with a way to try again, when a change has not reached checkout", () => {
+    const html = render({
+      rows: [row],
+      broken: [],
+      settings,
+      publishPending: true,
+    });
+    expect(html).toContain("Checkout is not up to date");
+    expect(html).toContain("Try again");
+  });
+
+  it("says nothing about checkout when everything has reached it", () => {
+    const html = render({ rows: [row], broken: [], settings });
+    expect(html).not.toContain("Checkout is not up to date");
+    expect(html).not.toContain("Try again");
+  });
+
   it("shows a table row for each campaign", () => {
     const html = render({
       rows: [row, { ...row, id: "c2", name: "Spring", status: "ended" }],
