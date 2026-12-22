@@ -24,24 +24,58 @@ const config = buildConfig({
 
 type Options = { variables?: Record<string, unknown> };
 
-type Answers = Partial<
-  Record<"exists" | "create" | "save" | "delete", unknown>
->;
+const APP_KEY = "our-app-key";
 
-// A shop that answers each of the three requests by its name
+type Answers = Partial<
+  Record<"exists" | "find" | "create" | "save" | "delete", unknown>
+> & { pages?: unknown[] };
+
+// A shop that answers each request by its name. With no `find` given it has no app
+// discounts at all; `pages` answers the lookup page by page.
 function shopify(answers: Answers) {
+  let page = 0;
   const graphql = vi.fn(async (query: string, _options?: Options) => {
+    if (query.includes("FindLoyaltyDiscounts") && answers.pages) {
+      return { json: async () => answers.pages![page++] };
+    }
     const key = query.includes("LoyaltyDiscountExists")
       ? "exists"
-      : query.includes("CreateLoyaltyDiscount")
-        ? "create"
-        : query.includes("DeleteLoyaltyDiscount")
-          ? "delete"
-          : "save";
-    return { json: async () => answers[key] };
+      : query.includes("FindLoyaltyDiscounts")
+        ? "find"
+        : query.includes("CreateLoyaltyDiscount")
+          ? "create"
+          : query.includes("DeleteLoyaltyDiscount")
+            ? "delete"
+            : "save";
+    return {
+      json: async () =>
+        key === "find" ? (answers.find ?? none) : answers[key],
+    };
   });
   return { graphql };
 }
+
+// One page of the shop's app discounts: [id, app key] pairs
+function listing(
+  items: [string, string][],
+  next: string | null = null,
+): unknown {
+  return {
+    data: {
+      discountNodes: {
+        nodes: items.map(([id, appKey]) => ({
+          id,
+          discount: {
+            __typename: "DiscountAutomaticApp",
+            appDiscountType: { appKey },
+          },
+        })),
+        pageInfo: { hasNextPage: next !== null, endCursor: next },
+      },
+    },
+  };
+}
+const none = listing([]);
 
 const found = { data: { discountNode: { id: KNOWN } } };
 const gone = { data: { discountNode: null } };
@@ -60,10 +94,12 @@ function sent(admin: ReturnType<typeof shopify>, name: string) {
 }
 
 beforeEach(() => {
+  vi.stubEnv("SHOPIFY_API_KEY", APP_KEY);
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-22T01:02:03.000Z"));
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
@@ -73,7 +109,9 @@ describe("publishToShopify with no discount yet", () => {
 
     expect(await publishToShopify(admin, null, config)).toBe(CREATED);
 
-    expect(admin.graphql).toHaveBeenCalledTimes(1);
+    // It looked for a discount of its own first, then made one
+    expect(admin.graphql).toHaveBeenCalledTimes(2);
+    expect(sent(admin, "CreateLoyaltyDiscount")).toHaveLength(1);
     const [, options] = sent(admin, "CreateLoyaltyDiscount")[0]!;
     const discount = options!.variables!.discount as Record<string, unknown>;
     expect(discount).toMatchObject({
@@ -114,6 +152,177 @@ describe("publishToShopify with no discount yet", () => {
     expect(readConfig(JSON.parse(metafield!.value))).toEqual(
       readConfig(config),
     );
+  });
+});
+
+const OURS = "gid://shopify/DiscountAutomaticNode/10";
+const OURS_TOO = "gid://shopify/DiscountAutomaticNode/11";
+const THEIRS = "gid://shopify/DiscountAutomaticNode/12";
+
+describe("publishToShopify looking for its own discount", () => {
+  it("uses the discount of this app instead of creating a second one", async () => {
+    const admin = shopify({
+      find: listing([
+        [THEIRS, "other-app"],
+        [OURS, APP_KEY],
+      ]),
+      save: saved,
+    });
+
+    expect(await publishToShopify(admin, null, config)).toBe(OURS);
+
+    expect(sent(admin, "CreateLoyaltyDiscount")).toHaveLength(0);
+    expect(sent(admin, "LoyaltyDiscountExists")).toHaveLength(0);
+    const [, options] = sent(admin, "SaveLoyaltyConfig")[0]!;
+    expect(options!.variables!.metafields).toEqual([
+      expect.objectContaining({ ownerId: OURS, value: JSON.stringify(config) }),
+    ]);
+  });
+
+  it("also looks when the known discount has been deleted", async () => {
+    const admin = shopify({
+      exists: gone,
+      find: listing([[OURS, APP_KEY]]),
+      save: saved,
+    });
+    expect(await publishToShopify(admin, KNOWN, config)).toBe(OURS);
+    expect(sent(admin, "CreateLoyaltyDiscount")).toHaveLength(0);
+  });
+
+  it("does not look when the known discount is there", async () => {
+    const admin = shopify({ exists: found, save: saved });
+    await publishToShopify(admin, KNOWN, config);
+    expect(sent(admin, "FindLoyaltyDiscounts")).toHaveLength(0);
+  });
+
+  it("asks for app discounts only, from the start", async () => {
+    const admin = shopify({ create: created });
+    await publishToShopify(admin, null, config);
+    const [query, options] = sent(admin, "FindLoyaltyDiscounts")[0]!;
+    expect(query).toContain('query: "type:app"');
+    expect(options!.variables).toEqual({ after: null });
+  });
+
+  it("does not tell the caller about it, and never deletes it", async () => {
+    const onCreated = vi.fn(async () => {});
+    const admin = shopify({ find: listing([[OURS, APP_KEY]]), save: saved });
+    await publishToShopify(admin, null, config, onCreated);
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(sent(admin, "DeleteLoyaltyDiscount")).toHaveLength(0);
+  });
+
+  it("does not touch a discount of another app, even with our title", async () => {
+    const admin = shopify({
+      find: listing([[THEIRS, "other-app"]]),
+      create: created,
+    });
+    expect(await publishToShopify(admin, null, config)).toBe(CREATED);
+    expect(sent(admin, "SaveLoyaltyConfig")).toHaveLength(0);
+  });
+
+  it("does not take a discount that is not an app discount", async () => {
+    const plain = {
+      data: {
+        discountNodes: {
+          nodes: [{ id: THEIRS, discount: { __typename: "DiscountCodeApp" } }],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+      },
+    };
+    const admin = shopify({ find: plain, create: created });
+    expect(await publishToShopify(admin, null, config)).toBe(CREATED);
+  });
+
+  it("finds it on a later page", async () => {
+    const admin = shopify({
+      pages: [
+        listing([[THEIRS, "other-app"]], "cursor-1"),
+        listing([[OURS, APP_KEY]]),
+      ],
+      save: saved,
+    });
+    expect(await publishToShopify(admin, null, config)).toBe(OURS);
+    const calls = sent(admin, "FindLoyaltyDiscounts");
+    expect(calls.map(([, o]) => o!.variables)).toEqual([
+      { after: null },
+      { after: "cursor-1" },
+    ]);
+  });
+
+  it("stops reading pages once one has it", async () => {
+    const admin = shopify({
+      pages: [
+        listing([[OURS, APP_KEY]], "cursor-1"),
+        listing([[OURS_TOO, APP_KEY]]),
+      ],
+      save: saved,
+    });
+    expect(await publishToShopify(admin, null, config)).toBe(OURS);
+    expect(sent(admin, "FindLoyaltyDiscounts")).toHaveLength(1);
+  });
+
+  it("uses the first when there are several, and says so", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const admin = shopify({
+      find: listing([
+        [OURS, APP_KEY],
+        [OURS_TOO, APP_KEY],
+      ]),
+      save: saved,
+    });
+    expect(await publishToShopify(admin, null, config)).toBe(OURS);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(OURS));
+    expect(sent(admin, "DeleteLoyaltyDiscount")).toHaveLength(0);
+    warn.mockRestore();
+  });
+
+  it("fails after five pages without finding it, rather than create one", async () => {
+    const page = (n: number) => listing([[THEIRS, "other-app"]], `cursor-${n}`);
+    const admin = shopify({ pages: [1, 2, 3, 4, 5, 6].map(page) });
+    await expect(publishToShopify(admin, null, config)).rejects.toThrow(
+      "first 5 pages",
+    );
+    expect(sent(admin, "FindLoyaltyDiscounts")).toHaveLength(5);
+    expect(sent(admin, "CreateLoyaltyDiscount")).toHaveLength(0);
+  });
+
+  it("still uses it when it is on the fifth page", async () => {
+    const page = (n: number) => listing([[THEIRS, "other-app"]], `cursor-${n}`);
+    const admin = shopify({
+      pages: [...[1, 2, 3, 4].map(page), listing([[OURS, APP_KEY]], "more")],
+      save: saved,
+    });
+    expect(await publishToShopify(admin, null, config)).toBe(OURS);
+  });
+
+  it("ignores a node with no discount in it", async () => {
+    const empty = {
+      data: {
+        discountNodes: {
+          nodes: [{ id: THEIRS, discount: null }],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+      },
+    };
+    const admin = shopify({ find: empty, create: created });
+    expect(await publishToShopify(admin, null, config)).toBe(CREATED);
+  });
+
+  it("does not create one when the lookup fails", async () => {
+    const admin = shopify({ find: { errors: [{ message: "Throttled" }] } });
+    await expect(publishToShopify(admin, null, config)).rejects.toThrow(
+      "Throttled",
+    );
+    expect(sent(admin, "CreateLoyaltyDiscount")).toHaveLength(0);
+  });
+
+  it("does not create one when this app's key is unknown", async () => {
+    vi.stubEnv("SHOPIFY_API_KEY", "");
+    const admin = shopify({ create: created });
+    await expect(publishToShopify(admin, null, config)).rejects.toThrow(
+      "SHOPIFY_API_KEY",
+    );
+    expect(admin.graphql).not.toHaveBeenCalled();
   });
 });
 
