@@ -27,6 +27,28 @@ const DISCOUNT_EXISTS = `#graphql
     }
   }`;
 
+const DISCOUNT_STATUS = `#graphql
+  query LoyaltyDiscountStatus($id: ID!) {
+    discountNode(id: $id) {
+      discount {
+        __typename
+        ... on DiscountAutomaticApp {
+          status
+        }
+      }
+    }
+  }`;
+
+const ACTIVATE_DISCOUNT = `#graphql
+  mutation ActivateLoyaltyDiscount($id: ID!) {
+    discountAutomaticActivate(id: $id) {
+      userErrors {
+        field
+        message
+      }
+    }
+  }`;
+
 // The shop's app discounts, oldest first. Only the app's own key marks one as ours:
 // the merchant may rename the discount, and another app may use the same title.
 const FIND_DISCOUNTS = `#graphql
@@ -139,6 +161,49 @@ async function discountExists(
     { id },
   );
   return data.discountNode !== null;
+}
+
+// What the merchant has done to the discount: nothing, deleted it, switched it off or
+// let it end (Shopify calls both "expired"), or set it to start later.
+export type DiscountStatus = "active" | "missing" | "off" | "scheduled";
+
+const STATUS_NAMES: Record<string, DiscountStatus> = {
+  ACTIVE: "active",
+  EXPIRED: "off",
+  SCHEDULED: "scheduled",
+};
+
+export async function getDiscountStatus(
+  admin: GraphqlAdmin,
+  id: string,
+): Promise<DiscountStatus> {
+  const what = "read the status of the checkout discount";
+  const data = await ask<{
+    discountNode: { discount: { status?: string } | null } | null;
+  }>(admin, what, DISCOUNT_STATUS, { id });
+  if (data.discountNode === null) return "missing";
+  const name = data.discountNode.discount?.status ?? "";
+  // Own keys only: a status such as "constructor" must not find an inherited function
+  const status = Object.hasOwn(STATUS_NAMES, name)
+    ? STATUS_NAMES[name]
+    : undefined;
+  if (!status) throw new Error(`Could not ${what}: no status in the answer`);
+  return status;
+}
+
+// Switches the discount back on when the merchant has switched it off, let it end, or
+// set it to start later. One that is active, or gone, is left as it is.
+export async function switchOnDiscount(
+  admin: GraphqlAdmin,
+  id: string,
+): Promise<void> {
+  const status = await getDiscountStatus(admin, id);
+  if (status !== "off" && status !== "scheduled") return;
+  const what = "switch on the checkout discount";
+  const data = await ask<{
+    discountAutomaticActivate: { userErrors: UserError[] };
+  }>(admin, what, ACTIVATE_DISCOUNT, { id });
+  refuse(what, data.discountAutomaticActivate.userErrors);
 }
 
 interface FoundNode {
