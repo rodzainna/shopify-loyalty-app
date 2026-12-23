@@ -16,6 +16,7 @@ import {
   saveSettings,
 } from "../models/campaigns.server";
 import {
+  discountCopies,
   discountStatus,
   isPublishPending,
   publishCampaigns,
@@ -35,13 +36,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
 
-  const [list, settings, shopInfo, publishPending, discount] =
+  const [list, settings, shopInfo, publishPending, discount, copies] =
     await Promise.all([
       listCampaigns(shop),
       getSettings(shop),
       getShopInfo(shop, admin),
       isPublishPending(shop),
       discountStatus(shop, admin),
+      discountCopies(shop, admin),
     ]);
   // Whether a campaign is running depends on the shop's day, not the server's
   const today = localDate(new Date().toISOString(), shopInfo.timeZone);
@@ -66,6 +68,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     publishPending,
     // What the merchant has done to the discount itself; null when all is well
     discountProblem: discount === "active" ? null : discount,
+    // How many discounts of this app the shop has, when that is more than one
+    appDiscountCount: copies > 1 ? copies : null,
   };
 };
 
@@ -151,8 +155,14 @@ const DISCOUNT_PROBLEMS = {
 } as const;
 
 export default function Campaigns() {
-  const { rows, broken, settings, publishPending, discountProblem } =
-    useLoaderData<typeof loader>();
+  const {
+    rows,
+    broken,
+    settings,
+    publishPending,
+    discountProblem,
+    appDiscountCount,
+  } = useLoaderData<typeof loader>();
   const shopify = useAppBridge();
   const archiver = useFetcher<typeof action>();
   const settingsSaver = useFetcher<typeof action>();
@@ -222,6 +232,21 @@ export default function Campaigns() {
             }
           >
             Try again
+          </s-button>
+        </s-banner>
+      )}
+      {!discountProblem && !publishPending && appDiscountCount !== null && (
+        <s-banner
+          tone="warning"
+          heading="There is more than one Loyalty rewards discount"
+        >
+          Shopify has {appDiscountCount} discounts from this app, and only one
+          of them is kept up to date. The others can give customers a reward
+          twice. Delete all but one on the Discounts page, and keep one that is
+          switched on. If you delete the one this app uses, press Publish again
+          afterwards.
+          <s-button slot="secondary-actions" href="shopify://admin/discounts">
+            Open Discounts
           </s-button>
         </s-banner>
       )}

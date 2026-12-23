@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readConfig } from "@/shared/loyalty/config";
 import type { CampaignInput } from "@/shared/loyalty/types";
 import {
+  findOwnDiscounts,
   getDiscountStatus,
   publishToShopify,
   switchOnDiscount,
@@ -14,6 +15,7 @@ import {
   saveSettings,
 } from "./models/campaigns.server";
 import {
+  discountCopies,
   discountStatus,
   isPublishPending,
   publishCampaigns,
@@ -26,6 +28,7 @@ vi.mock("./checkout-discount.server", () => ({
   publishToShopify: vi.fn(),
   getDiscountStatus: vi.fn(),
   switchOnDiscount: vi.fn(),
+  findOwnDiscounts: vi.fn(),
 }));
 vi.mock("./shop.server", () => ({ getShopInfo: vi.fn() }));
 
@@ -53,6 +56,7 @@ afterEach(async () => {
   vi.mocked(publishToShopify).mockReset();
   vi.mocked(getDiscountStatus).mockReset();
   vi.mocked(switchOnDiscount).mockReset();
+  vi.mocked(findOwnDiscounts).mockReset();
   error.mockRestore();
   await db.campaign.deleteMany({ where: { shop: { in: shops } } });
   await db.shopSettings.deleteMany({ where: { shop: { in: shops } } });
@@ -491,5 +495,51 @@ describe("discountStatus", () => {
     vi.mocked(getDiscountStatus).mockRejectedValue(refusal);
 
     await expect(discountStatus(shop, admin)).rejects.toBe(refusal);
+  });
+});
+
+describe("discountCopies", () => {
+  const ids = ["gid://shopify/Discount/1", "gid://shopify/Discount/2"];
+
+  it("counts the discounts of this app that Shopify has", async () => {
+    const shop = newShop();
+    await created(shop);
+    await publishCampaigns(shop, admin);
+    vi.mocked(findOwnDiscounts).mockResolvedValue({ ids, more: false });
+
+    expect(await discountCopies(shop, admin)).toBe(2);
+    // One page only: this runs on every page load
+    expect(findOwnDiscounts).toHaveBeenCalledWith(admin, 1);
+  });
+
+  it("does not ask Shopify when nothing has been published yet", async () => {
+    const shop = newShop();
+    await created(shop);
+    expect(await discountCopies(shop, admin)).toBe(0);
+    expect(await discountCopies(newShop(), admin)).toBe(0);
+    expect(findOwnDiscounts).not.toHaveBeenCalled();
+  });
+
+  it("answers 0, and logs, when Shopify cannot say", async () => {
+    const shop = newShop();
+    await created(shop);
+    await publishCampaigns(shop, admin);
+    vi.mocked(findOwnDiscounts).mockRejectedValue(new Error("Down"));
+
+    expect(await discountCopies(shop, admin)).toBe(0);
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining(shop),
+      expect.any(Error),
+    );
+  });
+
+  it("passes on a lost access", async () => {
+    const shop = newShop();
+    await created(shop);
+    await publishCampaigns(shop, admin);
+    const refusal = new Response(null, { status: 401 });
+    vi.mocked(findOwnDiscounts).mockRejectedValue(refusal);
+
+    await expect(discountCopies(shop, admin)).rejects.toBe(refusal);
   });
 });

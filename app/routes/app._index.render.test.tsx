@@ -32,6 +32,7 @@ function render(loaderData: {
   settings: { percentStacking: "add_up" | "multiply" };
   publishPending?: boolean;
   discountProblem?: "missing" | "off" | "scheduled" | null;
+  appDiscountCount?: number | null;
 }) {
   const Stub = createRoutesStub([{ path: "/", Component: Campaigns }]);
   return renderToString(
@@ -39,7 +40,12 @@ function render(loaderData: {
       initialEntries={["/"]}
       hydrationData={{
         loaderData: {
-          "0": { publishPending: false, discountProblem: null, ...loaderData },
+          "0": {
+            publishPending: false,
+            discountProblem: null,
+            appDiscountCount: null,
+            ...loaderData,
+          },
         },
       }}
     />,
@@ -100,6 +106,51 @@ describe("the Campaigns page", () => {
     const html = render({ rows: [row], broken: [], settings });
     expect(html).not.toContain("Publish again");
     expect(html).not.toContain("The checkout discount");
+  });
+
+  it("warns, with a link to the Discounts page, when there are several discounts", () => {
+    const html = render({
+      rows: [row],
+      broken: [],
+      settings,
+      appDiscountCount: 2,
+    });
+    expect(html).toContain("There is more than one Loyalty rewards discount");
+    // The server render puts comment marks around the number
+    expect(html).toMatch(/Shopify has (<!-- -->)?2(<!-- -->)? discounts/);
+    expect(html).toContain("Open Discounts");
+    expect(html).toContain('href="shopify://admin/discounts"');
+    expect(html).toContain("keep one that is switched on");
+  });
+
+  it("does not warn about copies when there is one", () => {
+    const html = render({ rows: [row], broken: [], settings });
+    expect(html).not.toContain("There is more than one");
+    expect(html).not.toContain("Open Discounts");
+  });
+
+  it("shows the discount problem, not the copies, when both are true", () => {
+    const html = render({
+      rows: [row],
+      broken: [],
+      settings,
+      discountProblem: "off",
+      appDiscountCount: 2,
+    });
+    expect(html).toContain("The checkout discount is switched off");
+    expect(html).not.toContain("There is more than one");
+  });
+
+  it("shows the unpublished change, not the copies, when both are true", () => {
+    const html = render({
+      rows: [row],
+      broken: [],
+      settings,
+      publishPending: true,
+      appDiscountCount: 2,
+    });
+    expect(html).toContain("Checkout is not up to date");
+    expect(html).not.toContain("There is more than one");
   });
 
   it("shows a table row for each campaign", () => {

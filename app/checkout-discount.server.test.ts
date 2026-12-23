@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildConfig, readConfig } from "@/shared/loyalty/config";
 import {
   DISCOUNT_TITLE,
+  findOwnDiscounts,
   getDiscountStatus,
   publishToShopify,
   switchOnDiscount,
@@ -632,5 +633,72 @@ describe("switchOnDiscount", () => {
     const admin = shopify({ status: { errors: [{ message: "Down" }] } });
     await expect(switchOnDiscount(admin, KNOWN)).rejects.toThrow("Down");
     expect(sent(admin, "ActivateLoyaltyDiscount")).toHaveLength(0);
+  });
+});
+
+describe("findOwnDiscounts", () => {
+  it("lists every discount of this app, in the order Shopify gives them", async () => {
+    const admin = shopify({
+      find: listing([
+        [THEIRS, "other-app"],
+        [OURS, APP_KEY],
+        [OURS_TOO, APP_KEY],
+      ]),
+    });
+    expect(await findOwnDiscounts(admin)).toEqual({
+      ids: [OURS, OURS_TOO],
+      more: false,
+    });
+  });
+
+  it("answers an empty list when the shop has none", async () => {
+    const admin = shopify({ find: listing([[THEIRS, "other-app"]]) });
+    expect(await findOwnDiscounts(admin)).toEqual({ ids: [], more: false });
+  });
+
+  it("stops after the page where it found one", async () => {
+    const admin = shopify({
+      pages: [
+        listing([[OURS, APP_KEY]], "more"),
+        listing([[OURS_TOO, APP_KEY]]),
+      ],
+    });
+    expect(await findOwnDiscounts(admin)).toEqual({ ids: [OURS], more: true });
+    expect(sent(admin, "FindLoyaltyDiscounts")).toHaveLength(1);
+  });
+
+  it("goes on to the next page while none is found", async () => {
+    const admin = shopify({
+      pages: [
+        listing([[THEIRS, "other-app"]], "more"),
+        listing([[OURS, APP_KEY]]),
+      ],
+    });
+    expect(await findOwnDiscounts(admin)).toEqual({ ids: [OURS], more: false });
+  });
+
+  it("reads no more pages than it is allowed, and says some were left", async () => {
+    const page = (n: number) => listing([[THEIRS, "other-app"]], `cursor-${n}`);
+    const admin = shopify({ pages: [1, 2, 3].map(page) });
+    expect(await findOwnDiscounts(admin, 1)).toEqual({ ids: [], more: true });
+    expect(sent(admin, "FindLoyaltyDiscounts")).toHaveLength(1);
+  });
+
+  it("refuses to read no pages, which would look like a shop with none", async () => {
+    const admin = shopify({ find: listing([[OURS, APP_KEY]]) });
+    await expect(findOwnDiscounts(admin, 0)).rejects.toThrow("no page to read");
+    expect(sent(admin, "FindLoyaltyDiscounts")).toHaveLength(0);
+  });
+
+  it("throws what Shopify says when it refuses", async () => {
+    const admin = shopify({ find: { errors: [{ message: "Throttled" }] } });
+    await expect(findOwnDiscounts(admin)).rejects.toThrow("Throttled");
+  });
+
+  it("throws when this app's key is unknown", async () => {
+    vi.stubEnv("SHOPIFY_API_KEY", "");
+    await expect(findOwnDiscounts(shopify({}))).rejects.toThrow(
+      "SHOPIFY_API_KEY",
+    );
   });
 });
