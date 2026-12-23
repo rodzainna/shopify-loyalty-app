@@ -31,13 +31,16 @@ function render(loaderData: {
   broken: { id: string; name: string }[];
   settings: { percentStacking: "add_up" | "multiply" };
   publishPending?: boolean;
+  discountProblem?: "missing" | "off" | "scheduled" | null;
 }) {
   const Stub = createRoutesStub([{ path: "/", Component: Campaigns }]);
   return renderToString(
     <Stub
       initialEntries={["/"]}
       hydrationData={{
-        loaderData: { "0": { publishPending: false, ...loaderData } },
+        loaderData: {
+          "0": { publishPending: false, discountProblem: null, ...loaderData },
+        },
       }}
     />,
   );
@@ -61,6 +64,42 @@ describe("the Campaigns page", () => {
     const html = render({ rows: [row], broken: [], settings });
     expect(html).not.toContain("Checkout is not up to date");
     expect(html).not.toContain("Try again");
+  });
+
+  it.each([
+    ["missing", "The checkout discount was deleted"],
+    ["off", "The checkout discount is switched off"],
+    ["scheduled", "The checkout discount has not started"],
+  ] as const)(
+    "warns, with a way to publish again, when the discount is %s",
+    (discountProblem, heading) => {
+      const html = render({
+        rows: [row],
+        broken: [],
+        settings,
+        discountProblem,
+      });
+      expect(html).toContain(heading);
+      expect(html).toContain("Publish again");
+    },
+  );
+
+  it("shows only the discount warning when a change is behind as well", () => {
+    const html = render({
+      rows: [row],
+      broken: [],
+      settings,
+      publishPending: true,
+      discountProblem: "off",
+    });
+    expect(html).toContain("The checkout discount is switched off");
+    expect(html).not.toContain("Checkout is not up to date");
+  });
+
+  it("does not warn about the discount when all is well", () => {
+    const html = render({ rows: [row], broken: [], settings });
+    expect(html).not.toContain("Publish again");
+    expect(html).not.toContain("The checkout discount");
   });
 
   it("shows a table row for each campaign", () => {

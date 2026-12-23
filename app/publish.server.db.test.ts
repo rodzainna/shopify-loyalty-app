@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readConfig } from "@/shared/loyalty/config";
 import type { CampaignInput } from "@/shared/loyalty/types";
-import { publishToShopify } from "./checkout-discount.server";
+import {
+  getDiscountStatus,
+  publishToShopify,
+  switchOnDiscount,
+} from "./checkout-discount.server";
 import db from "./db.server";
 import { toLevelRows } from "./models/campaign-mapper";
 import {
@@ -9,12 +13,20 @@ import {
   createCampaign,
   saveSettings,
 } from "./models/campaigns.server";
-import { isPublishPending, publishCampaigns } from "./publish.server";
+import {
+  discountStatus,
+  isPublishPending,
+  publishCampaigns,
+} from "./publish.server";
 import { getShopInfo } from "./shop.server";
 
 // Publishing against a real Postgres (pnpm run test:db), where the lock and the
 // counts are the point. Only the calls to Shopify are replaced.
-vi.mock("./checkout-discount.server", () => ({ publishToShopify: vi.fn() }));
+vi.mock("./checkout-discount.server", () => ({
+  publishToShopify: vi.fn(),
+  getDiscountStatus: vi.fn(),
+  switchOnDiscount: vi.fn(),
+}));
 vi.mock("./shop.server", () => ({ getShopInfo: vi.fn() }));
 
 const admin = { graphql: vi.fn() };
@@ -39,6 +51,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   vi.mocked(publishToShopify).mockReset();
+  vi.mocked(getDiscountStatus).mockReset();
+  vi.mocked(switchOnDiscount).mockReset();
   error.mockRestore();
   await db.campaign.deleteMany({ where: { shop: { in: shops } } });
   await db.shopSettings.deleteMany({ where: { shop: { in: shops } } });
@@ -377,5 +391,105 @@ describe("publishes that overlap", () => {
     expect(result.ok).toBe(true);
     release();
     await publishing;
+  });
+});
+
+describe("publishCampaigns asked to repair", () => {
+  async function shopWithDiscount() {
+    const shop = newShop();
+    await created(shop);
+    await publishCampaigns(shop, admin);
+    vi.mocked(switchOnDiscount).mockClear();
+    vi.mocked(publishToShopify).mockClear();
+    return shop;
+  }
+
+  it("switches the saved discount on, before it publishes", async () => {
+    const shop = await shopWithDiscount();
+
+    expect(await publishCampaigns(shop, admin, { repair: true })).toEqual({
+      ok: true,
+    });
+
+    expect(switchOnDiscount).toHaveBeenCalledExactlyOnceWith(
+      admin,
+      "gid://shopify/Discount/1",
+    );
+    expect(
+      vi.mocked(switchOnDiscount).mock.invocationCallOrder[0],
+    ).toBeLessThan(vi.mocked(publishToShopify).mock.invocationCallOrder[0]!);
+  });
+
+  it("leaves a discount alone on an ordinary publish", async () => {
+    const shop = await shopWithDiscount();
+    await publishCampaigns(shop, admin);
+    expect(switchOnDiscount).not.toHaveBeenCalled();
+  });
+
+  it("has nothing to switch on before a discount has been made", async () => {
+    const shop = newShop();
+    await created(shop);
+    await publishCampaigns(shop, admin, { repair: true });
+    expect(switchOnDiscount).not.toHaveBeenCalled();
+    expect(publishToShopify).toHaveBeenCalledTimes(1);
+  });
+
+  it("publishes nothing, and says so, when it cannot switch the discount on", async () => {
+    const shop = await shopWithDiscount();
+    await created(shop, { name: "Spring" });
+    vi.mocked(switchOnDiscount).mockRejectedValueOnce(new Error("Refused"));
+
+    expect(await publishCampaigns(shop, admin, { repair: true })).toEqual({
+      ok: false,
+    });
+
+    expect(publishToShopify).not.toHaveBeenCalled();
+    expect(await isPublishPending(shop)).toBe(true);
+  });
+});
+
+describe("discountStatus", () => {
+  it("answers what Shopify says about the saved discount", async () => {
+    const shop = newShop();
+    await created(shop);
+    await publishCampaigns(shop, admin);
+    vi.mocked(getDiscountStatus).mockResolvedValue("off");
+
+    expect(await discountStatus(shop, admin)).toBe("off");
+    expect(getDiscountStatus).toHaveBeenCalledWith(
+      admin,
+      "gid://shopify/Discount/1",
+    );
+  });
+
+  it("does not ask Shopify when there is no discount yet", async () => {
+    const shop = newShop();
+    await created(shop);
+    expect(await discountStatus(shop, admin)).toBeNull();
+    expect(await discountStatus(newShop(), admin)).toBeNull();
+    expect(getDiscountStatus).not.toHaveBeenCalled();
+  });
+
+  it("answers null, and logs, when Shopify cannot say", async () => {
+    const shop = newShop();
+    await created(shop);
+    await publishCampaigns(shop, admin);
+    vi.mocked(getDiscountStatus).mockRejectedValue(new Error("Down"));
+
+    expect(await discountStatus(shop, admin)).toBeNull();
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining(shop),
+      expect.any(Error),
+    );
+  });
+
+  it("passes on a lost access", async () => {
+    const shop = newShop();
+    await created(shop);
+    await publishCampaigns(shop, admin);
+    const refusal = new Response(null, { status: 401 });
+    vi.mocked(getDiscountStatus).mockRejectedValue(refusal);
+
+    await expect(discountStatus(shop, admin)).rejects.toBe(refusal);
   });
 });

@@ -15,7 +15,11 @@ import {
   listCampaigns,
   saveSettings,
 } from "../models/campaigns.server";
-import { isPublishPending, publishCampaigns } from "../publish.server";
+import {
+  discountStatus,
+  isPublishPending,
+  publishCampaigns,
+} from "../publish.server";
 import { authenticate } from "../shopify.server";
 import { getShopInfo } from "../shop.server";
 import { CampaignsList } from "../components/campaigns-list";
@@ -31,12 +35,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
 
-  const [list, settings, shopInfo, publishPending] = await Promise.all([
-    listCampaigns(shop),
-    getSettings(shop),
-    getShopInfo(shop, admin),
-    isPublishPending(shop),
-  ]);
+  const [list, settings, shopInfo, publishPending, discount] =
+    await Promise.all([
+      listCampaigns(shop),
+      getSettings(shop),
+      getShopInfo(shop, admin),
+      isPublishPending(shop),
+      discountStatus(shop, admin),
+    ]);
   // Whether a campaign is running depends on the shop's day, not the server's
   const today = localDate(new Date().toISOString(), shopInfo.timeZone);
   if (!today) throw new Error("Could not work out the shop's day");
@@ -58,6 +64,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     settings,
     // A change is saved but has not reached checkout
     publishPending,
+    // What the merchant has done to the discount itself; null when all is well
+    discountProblem: discount === "active" ? null : discount,
   };
 };
 
@@ -109,7 +117,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 
   if (intent === "publish") {
-    const published = await publishCampaigns(session.shop, admin);
+    // Only the "Publish again" button sends `repair`: "Try again" must not switch back
+    // on a discount the merchant switched off on purpose
+    const published = await publishCampaigns(session.shop, admin, {
+      repair: form.get("repair") === "yes",
+    });
     return published.ok
       ? ({ intent: "publish", ok: true } satisfies ActionResult)
       : failure("publish", 502, "Checkout could not be updated");
@@ -122,8 +134,24 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 // that is already gone answers 404, and the list must still reload to drop its row.
 export const shouldRevalidate: ShouldRevalidateFunction = () => true;
 
+// What to tell the merchant when the discount itself is not applying the campaigns
+const DISCOUNT_PROBLEMS = {
+  missing: {
+    heading: "The checkout discount was deleted",
+    text: "Customers get no rewards at checkout until it is created again.",
+  },
+  off: {
+    heading: "The checkout discount is switched off",
+    text: "The “Loyalty rewards” discount was switched off or has ended, so customers get no rewards at checkout.",
+  },
+  scheduled: {
+    heading: "The checkout discount has not started",
+    text: "The “Loyalty rewards” discount is set to start later, so customers get no rewards at checkout until then.",
+  },
+} as const;
+
 export default function Campaigns() {
-  const { rows, broken, settings, publishPending } =
+  const { rows, broken, settings, publishPending, discountProblem } =
     useLoaderData<typeof loader>();
   const shopify = useAppBridge();
   const archiver = useFetcher<typeof action>();
@@ -162,7 +190,27 @@ export default function Campaigns() {
 
   return (
     <s-page heading="Campaigns">
-      {publishPending && (
+      {discountProblem && (
+        <s-banner
+          tone="warning"
+          heading={DISCOUNT_PROBLEMS[discountProblem].heading}
+        >
+          {DISCOUNT_PROBLEMS[discountProblem].text}
+          <s-button
+            slot="secondary-actions"
+            loading={publisher.state !== "idle"}
+            onClick={() =>
+              publisher.submit(
+                { intent: "publish", repair: "yes" },
+                { method: "post" },
+              )
+            }
+          >
+            Publish again
+          </s-button>
+        </s-banner>
+      )}
+      {!discountProblem && publishPending && (
         <s-banner tone="warning" heading="Checkout is not up to date">
           Your changes are saved, but customers will not get them at checkout
           until the update goes through.

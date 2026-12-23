@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildConfig, readConfig } from "@/shared/loyalty/config";
-import { DISCOUNT_TITLE, publishToShopify } from "./checkout-discount.server";
+import {
+  DISCOUNT_TITLE,
+  getDiscountStatus,
+  publishToShopify,
+  switchOnDiscount,
+} from "./checkout-discount.server";
 
 const KNOWN = "gid://shopify/DiscountAutomaticNode/1";
 const CREATED = "gid://shopify/DiscountAutomaticNode/2";
@@ -27,7 +32,10 @@ type Options = { variables?: Record<string, unknown> };
 const APP_KEY = "our-app-key";
 
 type Answers = Partial<
-  Record<"exists" | "find" | "create" | "save" | "delete", unknown>
+  Record<
+    "exists" | "find" | "status" | "activate" | "create" | "save" | "delete",
+    unknown
+  >
 > & { pages?: unknown[] };
 
 // A shop that answers each request by its name. With no `find` given it has no app
@@ -40,13 +48,17 @@ function shopify(answers: Answers) {
     }
     const key = query.includes("LoyaltyDiscountExists")
       ? "exists"
-      : query.includes("FindLoyaltyDiscounts")
-        ? "find"
-        : query.includes("CreateLoyaltyDiscount")
-          ? "create"
-          : query.includes("DeleteLoyaltyDiscount")
-            ? "delete"
-            : "save";
+      : query.includes("LoyaltyDiscountStatus")
+        ? "status"
+        : query.includes("ActivateLoyaltyDiscount")
+          ? "activate"
+          : query.includes("FindLoyaltyDiscounts")
+            ? "find"
+            : query.includes("CreateLoyaltyDiscount")
+              ? "create"
+              : query.includes("DeleteLoyaltyDiscount")
+                ? "delete"
+                : "save";
     return {
       json: async () =>
         key === "find" ? (answers.find ?? none) : answers[key],
@@ -530,5 +542,95 @@ describe("publishToShopify when Shopify says no", () => {
     const refusal = new Response(null, { status: 401 });
     const admin = { graphql: vi.fn().mockRejectedValue(refusal) };
     await expect(publishToShopify(admin, KNOWN, config)).rejects.toBe(refusal);
+  });
+});
+
+function statusOf(status: string) {
+  return { data: { discountNode: { discount: { status } } } };
+}
+const activated = {
+  data: { discountAutomaticActivate: { userErrors: [] } },
+};
+
+describe("getDiscountStatus", () => {
+  it.each([
+    ["ACTIVE", "active"],
+    ["EXPIRED", "off"],
+    ["SCHEDULED", "scheduled"],
+  ] as const)("calls a %s discount %s", async (status, expected) => {
+    const admin = shopify({ status: statusOf(status) });
+    expect(await getDiscountStatus(admin, KNOWN)).toBe(expected);
+    expect(sent(admin, "LoyaltyDiscountStatus")[0]![1]!.variables).toEqual({
+      id: KNOWN,
+    });
+  });
+
+  it("calls a discount that is not there missing", async () => {
+    const admin = shopify({ status: { data: { discountNode: null } } });
+    expect(await getDiscountStatus(admin, KNOWN)).toBe("missing");
+  });
+
+  it.each([
+    ["a status it does not know", statusOf("SOMETHING_NEW")],
+    ["a status named like an inherited property", statusOf("constructor")],
+    ["no status", { data: { discountNode: { discount: {} } } }],
+    ["no discount", { data: { discountNode: { discount: null } } }],
+  ])("throws on %s", async (_, answer) => {
+    await expect(
+      getDiscountStatus(shopify({ status: answer }), KNOWN),
+    ).rejects.toThrow("no status");
+  });
+
+  it("throws what Shopify says when it refuses", async () => {
+    const admin = shopify({ status: { errors: [{ message: "Throttled" }] } });
+    await expect(getDiscountStatus(admin, KNOWN)).rejects.toThrow("Throttled");
+  });
+});
+
+describe("switchOnDiscount", () => {
+  it.each(["EXPIRED", "SCHEDULED"])(
+    "switches on a discount that is %s",
+    async (status) => {
+      const admin = shopify({ status: statusOf(status), activate: activated });
+      await switchOnDiscount(admin, KNOWN);
+      expect(sent(admin, "ActivateLoyaltyDiscount")).toHaveLength(1);
+      expect(sent(admin, "ActivateLoyaltyDiscount")[0]![1]!.variables).toEqual({
+        id: KNOWN,
+      });
+    },
+  );
+
+  it("leaves an active discount alone", async () => {
+    const admin = shopify({ status: statusOf("ACTIVE") });
+    await switchOnDiscount(admin, KNOWN);
+    expect(sent(admin, "ActivateLoyaltyDiscount")).toHaveLength(0);
+  });
+
+  it("leaves a deleted discount to the publish that follows", async () => {
+    const admin = shopify({ status: { data: { discountNode: null } } });
+    await switchOnDiscount(admin, KNOWN);
+    expect(admin.graphql).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws the reasons Shopify gives for refusing", async () => {
+    const admin = shopify({
+      status: statusOf("EXPIRED"),
+      activate: {
+        data: {
+          discountAutomaticActivate: {
+            userErrors: [{ message: "Cannot activate" }],
+          },
+        },
+      },
+    });
+    await expect(switchOnDiscount(admin, KNOWN)).rejects.toThrow(
+      "Cannot activate",
+    );
+  });
+
+  it("does not switch anything on when the status cannot be read", async () => {
+    const admin = shopify({ status: { errors: [{ message: "Down" }] } });
+    await expect(switchOnDiscount(admin, KNOWN)).rejects.toThrow("Down");
+    expect(sent(admin, "ActivateLoyaltyDiscount")).toHaveLength(0);
   });
 });

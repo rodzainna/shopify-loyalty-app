@@ -7,7 +7,11 @@ import {
   listCampaigns,
   saveSettings,
 } from "../models/campaigns.server";
-import { isPublishPending, publishCampaigns } from "../publish.server";
+import {
+  discountStatus,
+  isPublishPending,
+  publishCampaigns,
+} from "../publish.server";
 import { authenticate } from "../shopify.server";
 import { getShopInfo } from "../shop.server";
 import { action, loader, shouldRevalidate } from "./app._index";
@@ -17,6 +21,7 @@ vi.mock("../shopify.server", () => ({
 }));
 vi.mock("../shop.server", () => ({ getShopInfo: vi.fn() }));
 vi.mock("../publish.server", () => ({
+  discountStatus: vi.fn(),
   isPublishPending: vi.fn(),
   publishCampaigns: vi.fn(),
 }));
@@ -61,6 +66,7 @@ beforeEach(() => {
   vi.mocked(listCampaigns).mockResolvedValue({ campaigns: [], broken: [] });
   vi.mocked(getSettings).mockResolvedValue({ percentStacking: "add_up" });
   vi.mocked(isPublishPending).mockResolvedValue(false);
+  vi.mocked(discountStatus).mockResolvedValue("active");
   vi.mocked(publishCampaigns).mockResolvedValue({ ok: true });
 });
 
@@ -158,8 +164,26 @@ describe("loader", () => {
       broken: [],
       settings: { percentStacking: "add_up" },
       publishPending: false,
+      discountProblem: null,
     });
   });
+
+  it.each(["missing", "off", "scheduled"] as const)(
+    "says when the merchant has left the discount %s",
+    async (status) => {
+      vi.mocked(discountStatus).mockResolvedValue(status);
+      expect((await call(loader, get())).discountProblem).toBe(status);
+      expect(discountStatus).toHaveBeenCalledWith(shop, expect.anything());
+    },
+  );
+
+  it.each([["active"], [null]] as const)(
+    "has no discount problem when the status is %s",
+    async (status) => {
+      vi.mocked(discountStatus).mockResolvedValue(status);
+      expect((await call(loader, get())).discountProblem).toBeNull();
+    },
+  );
 
   it("says when a change has not reached checkout yet", async () => {
     vi.mocked(isPublishPending).mockResolvedValue(true);
@@ -350,10 +374,22 @@ describe("action: settings", () => {
 });
 
 describe("action: publish", () => {
-  it("tells checkout again, for the signed-in shop", async () => {
-    const result = await call(action, post({ intent: "publish" }));
-    expect(publishCampaigns).toHaveBeenCalledWith(shop, expect.anything());
+  it("tells checkout again, for the signed-in shop, and switches the discount on", async () => {
+    const result = await call(
+      action,
+      post({ intent: "publish", repair: "yes" }),
+    );
+    expect(publishCampaigns).toHaveBeenCalledWith(shop, expect.anything(), {
+      repair: true,
+    });
     expect(result).toEqual({ intent: "publish", ok: true });
+  });
+
+  it("leaves a discount that is switched off alone when repair is not asked for", async () => {
+    await call(action, post({ intent: "publish" }));
+    expect(publishCampaigns).toHaveBeenCalledWith(shop, expect.anything(), {
+      repair: false,
+    });
   });
 
   it("answers 502 when checkout still cannot be told", async () => {

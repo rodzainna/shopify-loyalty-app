@@ -2,8 +2,12 @@ import type { Prisma } from "@prisma/client";
 import { buildConfig } from "@/shared/loyalty/config";
 import { checkConfigSize } from "@/shared/loyalty/validation";
 import { isAccessLost } from "./access-lost.server";
-import { publishToShopify } from "./checkout-discount.server";
-import type { GraphqlAdmin } from "./checkout-discount.server";
+import {
+  getDiscountStatus,
+  publishToShopify,
+  switchOnDiscount,
+} from "./checkout-discount.server";
+import type { DiscountStatus, GraphqlAdmin } from "./checkout-discount.server";
 import db from "./db.server";
 import { toSettings } from "./models/campaign-mapper";
 import {
@@ -42,11 +46,33 @@ export async function isPublishPending(shop: string): Promise<boolean> {
   return row !== null && row.changeSeq !== row.publishedSeq;
 }
 
+// What the merchant has done to the checkout discount since the last publish, or null
+// when there is none yet or Shopify cannot say. A failed look is no reason to break
+// the page: the next load looks again.
+export async function discountStatus(
+  shop: string,
+  admin: GraphqlAdmin,
+): Promise<DiscountStatus | null> {
+  const row = await db.shopSettings.findUnique({
+    where: { shop },
+    select: { discountId: true },
+  });
+  if (!row?.discountId) return null;
+  try {
+    return await getDiscountStatus(admin, row.discountId);
+  } catch (error) {
+    if (isAccessLost(error)) throw error;
+    console.error(`Could not read the checkout discount of ${shop}:`, error);
+    return null;
+  }
+}
+
 async function publishLocked(
   tx: Prisma.TransactionClient,
   shop: string,
   admin: GraphqlAdmin,
   currencyCode: string,
+  repair: boolean,
 ): Promise<void> {
   // One publish at a time per shop. The next one waits, then reads the database
   // afresh, so the last publish always carries the newest state.
@@ -66,6 +92,10 @@ async function publishLocked(
   const size = checkConfigSize(config);
   if (!size.ok) throw new Error(size.error);
 
+  // Only when the merchant asked: a save leaves a discount they switched off alone
+  if (repair && settings?.discountId) {
+    await switchOnDiscount(admin, settings.discountId);
+  }
   const discountId = await publishToShopify(
     admin,
     settings?.discountId ?? null,
@@ -85,15 +115,19 @@ async function publishLocked(
 // A refusal or an outage at Shopify is not an error for the caller: the campaigns are
 // saved, and the count that stays behind is what tells the merchant to try again.
 // A lost access is passed on, because every other call will fail too.
+//
+// With `repair`, a discount the merchant has switched off, let end or set to start
+// later is switched on again. That is for the merchant's own "Publish again" only.
 export async function publishCampaigns(
   shop: string,
   admin: GraphqlAdmin,
+  { repair = false }: { repair?: boolean } = {},
 ): Promise<PublishResult> {
   try {
     // Before the transaction, so no lock is held while this waits
     const { currencyCode } = await getShopInfo(shop, admin);
     await db.$transaction(
-      (tx) => publishLocked(tx, shop, admin, currencyCode),
+      (tx) => publishLocked(tx, shop, admin, currencyCode, repair),
       PUBLISH_TRANSACTION,
     );
     return { ok: true };
