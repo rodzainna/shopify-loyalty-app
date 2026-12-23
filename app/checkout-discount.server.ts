@@ -211,15 +211,22 @@ interface FoundNode {
   discount: { appDiscountType?: { appKey: string } | null } | null;
 }
 
-// The oldest automatic discount of this app, or null when there is none. Several can
-// exist after a duplicate made by an older version; the rest are left to the merchant.
-async function findOwnDiscount(admin: GraphqlAdmin): Promise<string | null> {
+// The automatic discounts of this app on the page where the first one turns up, oldest
+// first, reading at most `maxPages` pages. `more` says that pages were left unread. Several
+// can exist after a duplicate made by an older version; the merchant removes the extras.
+export async function findOwnDiscounts(
+  admin: GraphqlAdmin,
+  maxPages = MAX_LOOKUP_PAGES,
+): Promise<{ ids: string[]; more: boolean }> {
   const what = "look for the checkout discount";
   const appKey = process.env.SHOPIFY_API_KEY;
   if (!appKey) throw new Error(`Could not ${what}: SHOPIFY_API_KEY is not set`);
-  const own: string[] = [];
+  // No page read would look like a shop with no discount, and so make a second one
+  if (maxPages < 1) throw new Error(`Could not ${what}: no page to read`);
+  const ids: string[] = [];
   let after: string | null = null;
-  for (let page = 1; page <= MAX_LOOKUP_PAGES; page++) {
+  let more = false;
+  for (let page = 1; page <= maxPages; page++) {
     const data: {
       discountNodes: {
         nodes: FoundNode[];
@@ -228,21 +235,29 @@ async function findOwnDiscount(admin: GraphqlAdmin): Promise<string | null> {
     } = await ask(admin, what, FIND_DISCOUNTS, { after });
     const { nodes, pageInfo } = data.discountNodes;
     for (const node of nodes) {
-      if (node.discount?.appDiscountType?.appKey === appKey) own.push(node.id);
+      if (node.discount?.appDiscountType?.appKey === appKey) ids.push(node.id);
     }
+    more = pageInfo.hasNextPage;
     // Ours is on this page, so the later pages are not worth the time
-    if (!pageInfo.hasNextPage || own.length > 0) break;
+    if (!more || ids.length > 0) break;
     after = pageInfo.endCursor;
-    if (page === MAX_LOOKUP_PAGES) {
-      throw new Error(
-        `Could not ${what}: not found in the first ${page} pages of app discounts`,
-      );
-    }
   }
-  if (own.length > 1) {
-    console.warn(`Found ${own.length} checkout discounts; using ${own[0]}`);
+  return { ids, more };
+}
+
+// The oldest one, or null when there is none. Not finding it in the pages read is an
+// error, not "none": a second discount must not be made while the first may be unseen.
+async function findOwnDiscount(admin: GraphqlAdmin): Promise<string | null> {
+  const { ids, more } = await findOwnDiscounts(admin);
+  if (ids.length === 0 && more) {
+    throw new Error(
+      `Could not look for the checkout discount: not found in the first ${MAX_LOOKUP_PAGES} pages of app discounts`,
+    );
   }
-  return own[0] ?? null;
+  if (ids.length > 1) {
+    console.warn(`Found ${ids.length} checkout discounts; using ${ids[0]}`);
+  }
+  return ids[0] ?? null;
 }
 
 async function createDiscount(

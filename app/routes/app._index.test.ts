@@ -8,6 +8,7 @@ import {
   saveSettings,
 } from "../models/campaigns.server";
 import {
+  discountCopies,
   discountStatus,
   isPublishPending,
   publishCampaigns,
@@ -21,6 +22,7 @@ vi.mock("../shopify.server", () => ({
 }));
 vi.mock("../shop.server", () => ({ getShopInfo: vi.fn() }));
 vi.mock("../publish.server", () => ({
+  discountCopies: vi.fn(),
   discountStatus: vi.fn(),
   isPublishPending: vi.fn(),
   publishCampaigns: vi.fn(),
@@ -67,6 +69,7 @@ beforeEach(() => {
   vi.mocked(getSettings).mockResolvedValue({ percentStacking: "add_up" });
   vi.mocked(isPublishPending).mockResolvedValue(false);
   vi.mocked(discountStatus).mockResolvedValue("active");
+  vi.mocked(discountCopies).mockResolvedValue(1);
   vi.mocked(publishCampaigns).mockResolvedValue({ ok: true });
 });
 
@@ -165,6 +168,7 @@ describe("loader", () => {
       settings: { percentStacking: "add_up" },
       publishPending: false,
       discountProblem: null,
+      appDiscountCount: null,
     });
   });
 
@@ -184,6 +188,20 @@ describe("loader", () => {
       expect((await call(loader, get())).discountProblem).toBeNull();
     },
   );
+
+  it.each([2, 3])(
+    "says how many discounts of this app there are when there are %i",
+    async (count) => {
+      vi.mocked(discountCopies).mockResolvedValue(count);
+      expect((await call(loader, get())).appDiscountCount).toBe(count);
+      expect(discountCopies).toHaveBeenCalledWith(shop, expect.anything());
+    },
+  );
+
+  it.each([0, 1])("has no copies warning when there are %i", async (count) => {
+    vi.mocked(discountCopies).mockResolvedValue(count);
+    expect((await call(loader, get())).appDiscountCount).toBeNull();
+  });
 
   it("says when a change has not reached checkout yet", async () => {
     vi.mocked(isPublishPending).mockResolvedValue(true);

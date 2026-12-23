@@ -3,6 +3,7 @@ import { buildConfig } from "@/shared/loyalty/config";
 import { checkConfigSize } from "@/shared/loyalty/validation";
 import { isAccessLost } from "./access-lost.server";
 import {
+  findOwnDiscounts,
   getDiscountStatus,
   publishToShopify,
   switchOnDiscount,
@@ -64,6 +65,28 @@ export async function discountStatus(
     if (isAccessLost(error)) throw error;
     console.error(`Could not read the checkout discount of ${shop}:`, error);
     return null;
+  }
+}
+
+// How many checkout discounts of this app are among the shop's first 50 app discounts,
+// 0 when none has been published yet or Shopify cannot say. One page only, because this
+// runs on every page load. More than one means rewards can be given twice, because a
+// publish only updates one of them.
+export async function discountCopies(
+  shop: string,
+  admin: GraphqlAdmin,
+): Promise<number> {
+  const row = await db.shopSettings.findUnique({
+    where: { shop },
+    select: { discountId: true },
+  });
+  if (!row?.discountId) return 0;
+  try {
+    return (await findOwnDiscounts(admin, 1)).ids.length;
+  } catch (error) {
+    if (isAccessLost(error)) throw error;
+    console.error(`Could not count the checkout discounts of ${shop}:`, error);
+    return 0;
   }
 }
 
