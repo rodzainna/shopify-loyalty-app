@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Campaign } from "@/shared/loyalty/types";
 import { hasErrors, validateCampaign } from "@/shared/loyalty/validation";
 import {
+  changeMeasure,
   deletedProductErrors,
   draftFromCampaign,
   emptyDraft,
@@ -29,6 +30,31 @@ function draft(overrides: Partial<CampaignDraft> = {}): CampaignDraft {
     ...overrides,
   };
 }
+
+describe("changeMeasure", () => {
+  // React clears an event's target once the handler returns, and runs the queued
+  // change after that. This stands in for both.
+  function chooseLater(value: string, current: CampaignDraft): CampaignDraft {
+    const event = { currentTarget: { value } as { value: string } | null };
+    let queued: ((current: CampaignDraft) => CampaignDraft) | undefined;
+    changeMeasure(
+      (change) => (queued = change),
+      event as { currentTarget: { value: string } },
+    );
+    event.currentTarget = null;
+    return queued!(current);
+  }
+
+  it("still knows the chosen value when the change runs after the event is over", () => {
+    expect(chooseLater("cart_items", draft()).measure).toBe("cart_items");
+  });
+
+  it("applies the same rules as withMeasure", () => {
+    const next = chooseLater("orders", draft());
+    expect(next).toEqual(withMeasure(draft(), "orders"));
+    expect(next.levels[0]?.threshold).toBe("");
+  });
+});
 
 describe("withMeasure", () => {
   const base = draft({

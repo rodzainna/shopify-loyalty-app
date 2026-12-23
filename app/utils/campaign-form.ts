@@ -123,6 +123,16 @@ export function withMeasure(
   };
 }
 
+// A queued change runs later, during render, when React has already cleared the event's
+// target. So the chosen value is read here, before anything is queued.
+export function changeMeasure(
+  edit: (change: (current: CampaignDraft) => CampaignDraft) => void,
+  event: { currentTarget: { value: string } },
+): void {
+  const measure = event.currentTarget.value as Measure;
+  edit((current) => withMeasure(current, measure));
+}
+
 // The shared message says "whole number", which is wrong for an amount of money.
 export function thresholdMessage(
   message: string | undefined,

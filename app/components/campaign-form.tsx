@@ -6,6 +6,7 @@ import { MEASURES } from "@/shared/loyalty/types";
 import type { Campaign, Measure } from "@/shared/loyalty/types";
 import type { FormResult } from "../campaign-form.server";
 import {
+  changeMeasure,
   deletedProductErrors,
   emptyLevel,
   isAmountKind,
@@ -14,7 +15,6 @@ import {
   recalculatesProgress,
   REWARD_KINDS,
   thresholdMessage,
-  withMeasure,
   withoutProduct,
   withPickedProducts,
   withRewardKind,
@@ -308,11 +308,7 @@ export function CampaignFormView({
             label="What customers are measured on"
             value={draft.measure}
             error={errors.measure}
-            onChange={(event) =>
-              edit((current) =>
-                withMeasure(current, event.currentTarget.value as Measure),
-              )
-            }
+            onChange={(event) => changeMeasure(edit, event)}
           >
             {MEASURES.map((measure) => (
               <s-option key={measure} value={measure}>
