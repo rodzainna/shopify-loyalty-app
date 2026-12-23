@@ -4,16 +4,18 @@ An embedded Shopify app for customer loyalty: tiers and monthly campaigns that t
 
 ## Status
 
-**In development.** The foundation is in place and the loyalty features are not built yet.
+**In development.** Campaigns can be set up in the admin and published to checkout, but only campaigns that count the items in the cart give a reward there so far. Campaigns that count spend, past orders or items bought can be saved, and wait for customer progress to be built from orders.
 
 Working today:
 
-- Embedded app scaffold with Shopify authentication and session storage
+- A Campaigns page in the admin to create, edit and archive campaigns, each with its own dates, measure and levels, and a setting for how percentages from several campaigns stack
+- Rewards of a percent or amount off the order or off chosen products, and free shipping
+- A discount Function that applies those rewards and the stacking rules at checkout, from the config the app publishes to a "Loyalty rewards" discount
+- Warnings on the Campaigns page when checkout is out of date, or when the discount is deleted, switched off, not started yet or duplicated
 - `app/uninstalled` and `app/scopes_update` webhooks, with tests
-- A discount Function that works out the rewards of the campaigns in its config: a percent or amount off the order or off chosen products, free shipping, and the stacking rules. The app publishes that config to a "Loyalty rewards" discount whenever a campaign or the stacking mode is saved or archived
 - CI, commit hooks, dependency updates and a Docker image
 
-The pages inside the admin are still the demo from Shopify's app template.
+Not built yet: order webhooks and customer progress, the import of past orders, the storefront block, the privacy page and compliance webhooks, and a deployed demo.
 
 ## Roadmap
 
@@ -61,10 +63,16 @@ Before the first run, create an app in your [Dev Dashboard](https://shopify.dev/
 
 ## Trying the discount
 
-The Function reads its campaigns from the discount's `config` metafield, and the app does not publish it yet, so a discount created by hand takes nothing off. The Function's tests build it and run it against a fixture for each reward and stacking case:
+On a Shopify Plus development store, with `pnpm run dev` running and the app installed:
+
+1. Open the app and create a campaign that runs today, measured on **Items in the cart**, with a level and a reward.
+2. Save it. The app creates the "Loyalty rewards" discount and publishes the campaign to it.
+3. In the store, add enough items to the cart to reach the level and go to checkout. The reward shows as "Loyalty reward" (free shipping shows on the shipping options).
+
+The Function's tests need no store. They build it and run it against a fixture for each reward and stacking case:
 
 ```shell
-pnpm --filter ./extensions/loyalty-discount run test
+pnpm --filter loyalty-discount run test
 ```
 
 ## Testing and quality
